@@ -6,6 +6,7 @@ const PROFONDEUR_MAX = 50;
  * Calcule le solde de chaque année connue (dotations ou dépenses) d'un professeur.
  * Tous les montants sont des entiers en centimes. Rien n'est stocké : le report
  * d'une année est toujours le restant réel de l'année précédente.
+ * Les clés de l'objet rendu sont triées par année croissante.
  */
 export function calculerSoldes(dotations, depenses) {
   const dotationParAnnee = new Map();
@@ -37,8 +38,9 @@ export function calculerSoldes(dotations, depenses) {
     return solde;
   }
 
-  // Du plus récent au plus ancien : la coupure de la garde est ainsi déterministe.
-  const annees = [...new Set([...dotationParAnnee.keys(), ...depenseParAnnee.keys()])].sort().reverse();
+  // Du plus ancien au plus récent : l'année précédente est déjà mémoïsée, la garde ne coupe
+  // donc que les cycles (année malformée) et jamais une chaîne valide.
+  const annees = [...new Set([...dotationParAnnee.keys(), ...depenseParAnnee.keys()])].sort();
   return Object.fromEntries(annees.map((annee) => [annee, soldePour(annee, 0)]));
 }
 

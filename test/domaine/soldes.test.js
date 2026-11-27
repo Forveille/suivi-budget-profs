@@ -16,8 +16,9 @@ test('un report actif prend le restant réel de l’année précédente', () => 
   const dotations = [dot('2025-2026', 50000), dot('2026-2027', 50000, true)];
   const soldes = calculerSoldes(dotations, [dep('2025-2026', 45770)]);
   assert.equal(soldes['2025-2026'].restant, 4230);
-  assert.equal(soldes['2026-2027'].report, 4230);
-  assert.equal(soldes['2026-2027'].dotation, 54230);
+  assert.deepEqual(soldes['2026-2027'], {
+    anneeScolaire: '2026-2027', montantInitial: 50000, report: 4230, dotation: 54230, depense: 0, restant: 54230,
+  });
 });
 
 test('un report inactif ignore le restant de l’année précédente', () => {
@@ -79,9 +80,23 @@ test('restantPour rend 0 pour une année inconnue', () => {
   assert.equal(restantPour([], [], '2026-2027'), 0);
 });
 
-test('une chaîne de plus de 50 années est coupée sans planter', () => {
+test('une longue chaîne valide n’est jamais tronquée, quelle que soit sa longueur', () => {
   const dotations = [];
   for (let a = 1950; a < 2026; a++) dotations.push(dot(`${a}-${a + 1}`, 100, true));
-  const restant = restantPour(dotations, [], '2025-2026');
-  assert.equal(restant, 51 * 100); // 2025-2026 plus 50 années remontées
+  assert.equal(restantPour(dotations, [], '2025-2026'), 76 * 100);
+  assert.equal(restantPour(dotations, [], '1975-1976'), 26 * 100);
+});
+
+test('une année malformée qui se désigne elle-même comme précédente ne boucle pas', () => {
+  const soldes = calculerSoldes([dot('NaN-NaN', 100, true)], []);
+  assert.equal(soldes['NaN-NaN'].restant, 100 * 51);
+});
+
+test('un report négatif cascade sur deux niveaux', () => {
+  const dotations = [dot('2024-2025', 1000), dot('2025-2026', 1000, true), dot('2026-2027', 1000, true)];
+  const soldes = calculerSoldes(dotations, [dep('2024-2025', 1500), dep('2025-2026', 1200)]);
+  assert.equal(soldes['2024-2025'].restant, -500);
+  assert.equal(soldes['2025-2026'].restant, -700); // 1000 - 500 - 1200
+  assert.equal(soldes['2026-2027'].report, -700);
+  assert.equal(soldes['2026-2027'].restant, 300);
 });
