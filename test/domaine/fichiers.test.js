@@ -72,3 +72,23 @@ test('cheminRebut range sous supprimes avec un horodatage triable', () => {
   assert.equal(cheminRebut('2026-2027', 'Facture Été.pdf', new Date('2026-11-27T14:30:00Z')),
                '2026-2027/supprimes/20261127-143000-Facture-Ete.pdf');
 });
+
+test('cheminDocument refuse une année ou un identifiant qui pourrait sortir du dossier', () => {
+  for (const [annee, id] of [['..', 'x'], ['/abs', 'x'], ['../..', 'x'], ['2026-2027', '..'], ['2026-2027', 'a/b'], ['2026-2027', ''], ['2026-2027', undefined]]) {
+    const erreur = erreurDe(() => cheminDocument(annee, id, 'a.pdf'));
+    assert.equal(erreur.statut, 400);
+  }
+});
+
+test('cheminRebut refuse une année qui pourrait sortir du dossier', () => {
+  for (const annee of ['..', '/abs', '../..', '']) {
+    assert.equal(erreurDe(() => cheminRebut(annee, 'a.pdf', new Date())).statut, 400);
+  }
+});
+
+test('verifierFichier refuse une taille non numérique ou négative', () => {
+  for (const taille of [undefined, NaN, -1, Infinity]) {
+    const erreur = erreurDe(() => verifierFichier({ nomOrigine: 'a.pdf', typeMime: 'x', taille }));
+    assert.equal(erreur.statut, 400);
+  }
+});

@@ -3,6 +3,7 @@ import { erreurValidation } from '../erreurs.js';
 export const TAILLE_MAX_OCTETS = 10 * 1024 * 1024;
 export const EXTENSIONS_AUTORISEES = new Set(['pdf', 'jpg', 'jpeg', 'png', 'docx', 'xlsx']);
 
+const SEGMENT_SUR = /^[A-Za-z0-9_-]+$/;
 const EXTENSION_FINALE = /\.([A-Za-z0-9]+)$/;
 
 function detacherExtension(nom) {
@@ -31,6 +32,9 @@ export function verifierFichier({ nomOrigine, taille }) {
       { champ: 'extension' },
     );
   }
+  if (!Number.isFinite(taille) || taille < 0) {
+    throw erreurValidation('Taille de fichier invalide.', { champ: 'taille' });
+  }
   if (taille > TAILLE_MAX_OCTETS) {
     const mo = (taille / (1024 * 1024)).toFixed(2);
     throw erreurValidation(
@@ -40,7 +44,18 @@ export function verifierFichier({ nomOrigine, taille }) {
   }
 }
 
+function verifierSegment(valeur, champ) {
+  if (typeof valeur !== 'string' || !SEGMENT_SUR.test(valeur)) {
+    throw erreurValidation(
+      `Valeur de ${champ} refusée : seuls les lettres, chiffres, « - » et « _ » sont admis.`,
+      { champ },
+    );
+  }
+}
+
 export function cheminDocument(anneeScolaire, idDepense, nomOrigine) {
+  verifierSegment(anneeScolaire, 'anneeScolaire');
+  verifierSegment(idDepense, 'idDepense');
   return `${anneeScolaire}/${idDepense}-${assainirNomFichier(nomOrigine)}`;
 }
 
@@ -51,5 +66,6 @@ function horodatageTriable(date) {
 }
 
 export function cheminRebut(anneeScolaire, nomOrigine, horodatage) {
+  verifierSegment(anneeScolaire, 'anneeScolaire');
   return `${anneeScolaire}/supprimes/${horodatageTriable(horodatage)}-${assainirNomFichier(nomOrigine)}`;
 }
