@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { avantChaque, apresTout } from '../aide/base.js';
 import { creerApplication, connexion, creerAdministrateur, creerProfesseurAvecCompte, MOT_DE_PASSE_VALIDE } from '../aide/application.js';
 import { LONGUEUR_MINIMALE_MOT_DE_PASSE, verifierMotDePasse } from '../../src/domaine/authentification.js';
+import { genererMotDePasseInitial } from '../../src/routes/professeurs.js';
+
+describe('mot de passe initial', () => {
+  it('n’utilise jamais de caractère confondable (I, L, O, i, l, o, 0, 1) sur de nombreux tirages', () => {
+    for (let tirage = 0; tirage < 500; tirage += 1) {
+      const motDePasse = genererMotDePasseInitial();
+      assert.ok(motDePasse.length >= LONGUEUR_MINIMALE_MOT_DE_PASSE, 'longueur suffisante');
+      assert.match(motDePasse, /^[A-HJKMNP-Za-hjkmnp-z2-9]+$/, `tirage ${tirage} : ${motDePasse}`);
+    }
+  });
+});
 
 describe('routes professeurs et comptes', () => {
   let db;

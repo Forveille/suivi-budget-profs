@@ -7,7 +7,7 @@ import {
 import { erreurConflit, erreurIntrouvable, erreurValidation } from '../erreurs.js';
 
 /** Sans 0/O, 1/l/I : le gestionnaire recopie ce mot de passe sur un papier. */
-const ALPHABET_MOT_DE_PASSE = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+const ALPHABET_MOT_DE_PASSE = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 const LONGUEUR_MOT_DE_PASSE_INITIAL = 16;
 
 const MESSAGE_PROFESSEUR_INCONNU = 'Ce professeur n’existe pas.';
