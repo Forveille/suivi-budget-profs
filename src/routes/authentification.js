@@ -77,6 +77,9 @@ export async function routesAuthentification(instance, { obtenirDepots, cookieSe
       throw erreurAuthentification(MESSAGE_ECHEC_CONNEXION);
     }
     if (evaluerBlocage(compte, maintenant).bloque) {
+      // Même empreinte factice que pour un identifiant inconnu : sans elle, la
+      // réponse immédiate d'un compte bloqué trahirait qu'il existe.
+      await verifierMotDePasse(motDePasse, HACHE_FACTICE, SEL_FACTICE);
       throw erreurAuthentification(MESSAGE_ECHEC_CONNEXION);
     }
     if (!(await verifierMotDePasse(motDePasse, compte.motDePasseHache, compte.sel))) {

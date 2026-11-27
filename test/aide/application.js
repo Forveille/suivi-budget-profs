@@ -9,9 +9,10 @@ export const MOT_DE_PASSE_VALIDE = 'mot-de-passe-de-test';
 /**
  * Construit l'application de test sur la base donnée (journal silencieux).
  * @param {import('mongodb').Db | null} db
+ * @param {{ cookieSecure?: boolean }} [options]
  */
-export function creerApplication(db) {
-  return construireApplication({ db });
+export function creerApplication(db, options = {}) {
+  return construireApplication({ db, ...options });
 }
 
 /**

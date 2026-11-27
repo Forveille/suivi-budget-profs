@@ -46,6 +46,23 @@ describe('authentification', () => {
     assert.equal((session.expireLe.getTime() - session.creeLe.getTime()) / 3600000, 12);
   });
 
+  it('COOKIE_SECURE ajoute l’attribut Secure au cookie de session', async () => {
+    await creerAdministrateur(db);
+    const appSecurisee = creerApplication(db, { cookieSecure: true });
+    try {
+      const reponse = await appSecurisee.inject({
+        method: 'POST',
+        url: '/api/connexion',
+        payload: { identifiant: 'gestion', motDePasse: MOT_DE_PASSE_VALIDE },
+      });
+      assert.equal(reponse.statusCode, 200);
+      assert.match(enteteCookie(reponse), /Secure/);
+      assert.match(enteteCookie(reponse), /HttpOnly/i);
+    } finally {
+      await appSecurisee.close();
+    }
+  });
+
   it('POST /api/connexion rend le même message pour identifiant inconnu et mot de passe faux', async () => {
     await creerAdministrateur(db);
     const inconnu = await tenter('personne', MOT_DE_PASSE_VALIDE);

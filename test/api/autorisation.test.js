@@ -56,6 +56,7 @@ describe('autorisation', () => {
       { method: 'POST', url: '/api/deconnexion' },
       { method: 'GET', url: '/api/mon-espace' },
       { method: 'GET', url: '/api/route-inconnue' },
+      { method: 'GET', url: '/API/moi' }, // la garde ne dépend pas de la casse du routeur
       ...ROUTES_ADMINISTRATION.map(([method, url]) => ({ method, url: urlConcrete(url), payload: {} })),
     ];
     for (const route of protegees) {
@@ -157,6 +158,37 @@ describe('autorisation', () => {
     }
   });
 
+  it('ni l’encodage ni HEAD ne rouvrent l’espace professeur à l’administrateur', async () => {
+    await creerAdministrateur(db);
+    await creerProfesseurAvecCompte(db);
+    const cookieAdministrateur = await connexion(app, 'gestion');
+    const contournements = [
+      { method: 'GET', url: '/api/%6Don-espace' },
+      { method: 'HEAD', url: '/api/mon-espace' },
+      { method: 'GET', url: '/api/mon-espace/' },
+      { method: 'GET', url: '/api/mon-espace?tri=date' },
+      { method: 'GET', url: '/api/mon-espace/depenses/%31%32/document' },
+    ];
+    for (const route of contournements) {
+      const reponse = await app.inject({ ...route, headers: { cookie: cookieAdministrateur } });
+      assert.equal(reponse.statusCode, 403, `${route.method} ${route.url}`);
+    }
+
+    const cookieProfesseur = await connexion(app, 'anne.durand');
+    for (const route of contournements) {
+      const reponse = await app.inject({ ...route, headers: { cookie: cookieProfesseur } });
+      assert.notEqual(reponse.statusCode, 403, `${route.method} ${route.url}`);
+    }
+  });
+
+  it('une adresse mal encodée est refusée en 400 au format de l’API', async () => {
+    await creerAdministrateur(db);
+    const cookie = await connexion(app, 'gestion');
+    const reponse = await app.inject({ method: 'GET', url: '/api/%zz', headers: { cookie } });
+    assert.equal(reponse.statusCode, 400);
+    assert.deepEqual(Object.keys(reponse.json()).sort(), ['details', 'message']);
+  });
+
   it('un compte qui doit changer son mot de passe est refusé ailleurs, quel que soit son rôle', async () => {
     enregistrerRoutesAdministration();
     await creerAdministrateur(db, { doitChangerMotDePasse: true });
@@ -178,6 +210,16 @@ describe('autorisation', () => {
     assert.deepEqual(reponse.json().session, { compteId: compte._id, role: 'administrateur', professeurId: null });
   });
 
+  it('la table des routes ouvertes au professeur est exactement celle décidée', () => {
+    assert.deepEqual(ROUTES_PROFESSEUR, [
+      'GET /api/moi',
+      'POST /api/moi/mot-de-passe',
+      'POST /api/deconnexion',
+      'GET /api/mon-espace',
+      'GET /api/mon-espace/depenses/:id/document',
+    ]);
+  });
+
   it('la table des routes ouvertes au professeur est exhaustive', async () => {
     const routes = [];
     app.addHook('onRoute', ({ method, url }) => {
@@ -187,8 +229,9 @@ describe('autorisation', () => {
     await app.ready();
     await creerProfesseurAvecCompte(db);
 
-    // HEAD est ajouté d'office par Fastify en face de chaque GET : on balaie les méthodes réelles.
-    const routesApi = routes.filter((route) => route.includes(' /api/') && !route.startsWith('HEAD '));
+    // HEAD, ajouté d'office par Fastify en face de chaque GET, est balayé aussi :
+    // il lit la même table que GET, sans quoi on changerait de verbe pour passer.
+    const routesApi = routes.filter((route) => route.includes(' /api/'));
     assert.ok(routesApi.length >= ROUTES_ADMINISTRATION.length + 7, `routes balayées : ${routesApi.join(', ')}`);
 
     for (const route of routesApi) {

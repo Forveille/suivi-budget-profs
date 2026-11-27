@@ -22,6 +22,8 @@ export const configurationJournal = {
   redact: { paths: ['req.headers.cookie', 'req.headers.authorization', 'req.body', 'body'], remove: true },
 };
 
+const REQUETE_INVALIDE = { message: 'Requête invalide.', details: {} };
+
 const creerDepots = (db) => (db
   ? {
     comptes: creerDepotComptes(db),
@@ -42,7 +44,12 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
   let depots = creerDepots(db);
   const obtenirDepots = () => depots;
 
-  const app = Fastify({ logger: journalisation ? configurationJournal : false });
+  // Les erreurs du cadre (adresse mal encodée, par exemple) partent avant tout
+  // hook : elles doivent quand même sortir au format `{ message, details }`.
+  const app = Fastify({
+    logger: journalisation ? configurationJournal : false,
+    frameworkErrors: (erreur, requete, reponse) => reponse.code(400).send(REQUETE_INVALIDE),
+  });
 
   app.decorate('definirBase', (nouvelleBase) => {
     depots = creerDepots(nouvelleBase);
@@ -68,7 +75,7 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     }
     const statut = Number(erreur.statusCode);
     if (Number.isInteger(statut) && statut >= 400 && statut < 500) {
-      return reponse.code(statut).send({ message: 'Requête invalide.', details: {} });
+      return reponse.code(statut).send(REQUETE_INVALIDE);
     }
     requete.log.error({ err: erreur }, 'Erreur inattendue');
     return reponse.code(500).send({ message: 'Une erreur interne est survenue.', details: {} });
