@@ -2,8 +2,9 @@ import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, extname, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { creerApplication } from '../aide/application.js';
+import { enCentimes as enCentimesDomaine, enEuros as enEurosDomaine } from '../../src/domaine/montants.js';
 
 const DOSSIER_PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const CSS_COMPOSANTS = 'mg-components@6.33.0/dist/mg-components/mg-components.css';
@@ -23,6 +24,26 @@ const fichiers = listerFichiers(DOSSIER_PUBLIC);
 const pages = fichiers.filter((chemin) => extname(chemin) === '.html');
 const nomRelatif = (chemin) => relative(DOSSIER_PUBLIC, chemin).split(sep).join('/');
 
+/** Les morceaux de CSS d'un fichier : le fichier entier pour un `.css`, chaque bloc `<style>` d'une page. */
+function cssDe(chemin) {
+  const source = readFileSync(chemin, 'utf8');
+  if (extname(chemin) === '.css') return [source];
+  if (extname(chemin) === '.html') return [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
+  return [];
+}
+
+const sansCommentaires = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+const COULEURS_NOMMEES = [
+  'black', 'white', 'red', 'green', 'blue', 'yellow', 'orange', 'purple', 'pink', 'brown', 'gray', 'grey',
+  'cyan', 'magenta', 'lime', 'navy', 'teal', 'maroon', 'olive', 'silver', 'aqua', 'fuchsia', 'gold',
+  'indigo', 'violet', 'crimson', 'coral', 'salmon', 'khaki', 'beige', 'ivory', 'tan', 'turquoise',
+];
+const COULEUR_NOMMEE = new RegExp(`(?<![\\w-])(?:${COULEURS_NOMMEES.join('|')})(?![\\w-])`, 'i');
+// Un `#` d'ancre (`href="#cafe"`) n'est pas une couleur.
+const COULEUR_HEXA = /(?<!href=["'])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/i;
+const COULEUR_FONCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+
 describe('pages du front', () => {
   let app;
   afterEach(async () => {
@@ -38,15 +59,16 @@ describe('pages du front', () => {
     assert.match(reponse.body, /<html lang="fr">/);
   });
 
-  for (const page of ['connexion.html', 'mot-de-passe.html', 'index.html']) {
-    it(`GET /${page} est servie en 200, text/html, lang="fr"`, async () => {
-      app = creerApplication(null);
-      const reponse = await app.inject({ method: 'GET', url: `/${page}` });
-      assert.equal(reponse.statusCode, 200);
-      assert.match(reponse.headers['content-type'], /^text\/html/);
-      assert.match(reponse.body, /<html lang="fr">/);
-    });
-  }
+  it('chaque page de public/ est servie en 200, text/html, lang="fr"', async () => {
+    assert.ok(pages.length >= 4, 'au moins les pages du socle');
+    app = creerApplication(null);
+    for (const page of pages) {
+      const reponse = await app.inject({ method: 'GET', url: `/${nomRelatif(page)}` });
+      assert.equal(reponse.statusCode, 200, nomRelatif(page));
+      assert.match(reponse.headers['content-type'], /^text\/html/, nomRelatif(page));
+      assert.match(reponse.body, /<html lang="fr">/, nomRelatif(page));
+    }
+  });
 
   it('sert les scripts du front en JavaScript', async () => {
     app = creerApplication(null);
@@ -54,15 +76,6 @@ describe('pages du front', () => {
       const reponse = await app.inject({ method: 'GET', url: `/js/${script}` });
       assert.equal(reponse.statusCode, 200, script);
       assert.match(reponse.headers['content-type'], /javascript/, script);
-    }
-  });
-
-  it('chaque page déclare lang="fr" et un titre', () => {
-    assert.ok(pages.length >= 3, 'au moins les trois pages du socle');
-    for (const page of pages) {
-      const source = readFileSync(page, 'utf8');
-      assert.match(source, /<html lang="fr">/, nomRelatif(page));
-      assert.match(source, /<title>[^<]+<\/title>/, nomRelatif(page));
     }
   });
 
@@ -76,23 +89,84 @@ describe('pages du front', () => {
       assert.match(source, /<script type="module" src="https:\/\/cdn\.jsdelivr\.net[^"]*mg-components\.esm\.js"><\/script>/, nomRelatif(page));
     }
   });
+});
 
-  it('aucun fichier de public/ ne contient de couleur en dur ni de thème sombre', () => {
-    const couleurs = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\brgba?\(|\bhsla?\(/i;
+describe('accessibilité statique des pages (RGAA)', () => {
+  it('chaque page a lang="fr", un titre et un seul h1', () => {
+    for (const page of pages) {
+      const source = readFileSync(page, 'utf8');
+      assert.match(source, /<html lang="fr">/, nomRelatif(page));
+      assert.match(source, /<title>[^<]+<\/title>/, nomRelatif(page));
+      assert.equal(source.match(/<h1[\s>]/gi)?.length ?? 0, 1, `${nomRelatif(page)} : exactement un h1`);
+    }
+  });
+
+  it('chaque mg-input-* écrit dans une page porte un attribut label non vide', () => {
+    for (const page of pages) {
+      const source = readFileSync(page, 'utf8');
+      for (const [balise] of source.matchAll(/<mg-input[\w-]*\b[^>]*>/gi)) {
+        assert.match(balise, /\slabel="[^"]+"/, `${nomRelatif(page)} : champ sans label : ${balise}`);
+      }
+    }
+  });
+});
+
+describe('règles du design system sur public/', () => {
+  it('aucune couleur en dur (hexadécimale, fonctionnelle ou nommée), aucun thème sombre', () => {
     const texte = fichiers.filter((chemin) => EXTENSIONS_TEXTE.has(extname(chemin)));
     assert.ok(texte.length > 0);
     for (const fichier of texte) {
       const source = readFileSync(fichier, 'utf8');
-      assert.doesNotMatch(source, couleurs, `${nomRelatif(fichier)} contient une couleur en dur`);
+      assert.doesNotMatch(source, COULEUR_HEXA, `${nomRelatif(fichier)} contient une couleur hexadécimale`);
+      assert.doesNotMatch(source, COULEUR_FONCTION, `${nomRelatif(fichier)} contient une couleur fonctionnelle (rgb, hsl…)`);
       assert.doesNotMatch(source, /prefers-color-scheme/, `${nomRelatif(fichier)} : thème clair uniquement`);
     }
   });
 
-  it('commun.css n’emploie que des variables --mg-b-*', () => {
+  it('aucune couleur nommée dans les valeurs CSS (fichiers .css et blocs <style>)', () => {
+    for (const fichier of fichiers) {
+      for (const css of cssDe(fichier)) {
+        for (const [, valeur] of sansCommentaires(css).matchAll(/:\s*([^;{}]+)/g)) {
+          assert.doesNotMatch(valeur, COULEUR_NOMMEE, `${nomRelatif(fichier)} : couleur nommée dans « ${valeur.trim()} »`);
+        }
+      }
+    }
+  });
+
+  it('aucun attribut style="…" dans les pages : la mise en page vit dans le CSS', () => {
+    for (const page of pages) {
+      assert.doesNotMatch(readFileSync(page, 'utf8'), /\sstyle\s*=/i, `${nomRelatif(page)} : attribut style`);
+    }
+  });
+
+  it('tout le CSS (fichiers .css et blocs <style>) n’emploie que des variables --mg-*, jamais de variable maison', () => {
+    for (const fichier of fichiers) {
+      for (const css of cssDe(fichier)) {
+        const source = sansCommentaires(css);
+        for (const [, nom] of source.matchAll(/(--[\w-]+)\s*:/g)) {
+          assert.match(nom, /^--mg-/, `${nomRelatif(fichier)} déclare une variable maison : ${nom}`);
+        }
+        for (const [, nom] of source.matchAll(/var\(\s*(--[\w-]+)/g)) {
+          assert.match(nom, /^--mg-b-/, `${nomRelatif(fichier)} utilise une variable hors tokens : ${nom}`);
+        }
+      }
+    }
+    assert.ok(fichiers.some((fichier) => extname(fichier) === '.css'), 'au moins une feuille de style');
+  });
+
+  it('commun.css emploie bien des tokens --mg-b-* (le contrôle ci-dessus n’est pas vide)', () => {
     const source = readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8');
-    const variables = [...source.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
-    assert.ok(variables.length > 0);
-    for (const variable of variables) assert.match(variable, /^--mg-b-/, `variable maison : ${variable}`);
+    assert.ok([...source.matchAll(/var\(\s*--mg-b-/g)].length > 0);
+  });
+
+  it('les gardes détectent bien ce qu’ils interdisent', () => {
+    assert.match('color: #fff;', COULEUR_HEXA);
+    assert.match('color: #a1b2c3;', COULEUR_HEXA);
+    assert.doesNotMatch('<a href="#cafe">', COULEUR_HEXA);
+    assert.match('background: rgba(0,0,0,.5)', COULEUR_FONCTION);
+    assert.match(' red', COULEUR_NOMMEE);
+    assert.doesNotMatch('var(--mg-b-color-dark)', COULEUR_NOMMEE);
+    assert.doesNotMatch('flex-start', COULEUR_NOMMEE);
   });
 });
 
@@ -118,5 +192,51 @@ describe('adresses inconnues hors de /api', () => {
     assert.equal(reponse.statusCode, 503);
     assert.match(reponse.headers['content-type'], /json/);
     assert.ok('message' in reponse.json());
+  });
+});
+
+describe('montants du front (public/js/commun.js)', async () => {
+  const { enCentimes, enEuros } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'commun.js')).href);
+  const NBSP = ' ';
+
+  it('enCentimes lit les saisies courantes', () => {
+    assert.equal(enCentimes('1 234,50'), 123450);
+    assert.equal(enCentimes(`1${NBSP}234,50`), 123450, 'espace insécable');
+    assert.equal(enCentimes('1 234,50'), 123450, 'espace fine insécable');
+    assert.equal(enCentimes('0,5'), 50);
+    assert.equal(enCentimes('12'), 1200);
+    assert.equal(enCentimes('12.5'), 1250, 'point décimal accepté');
+    assert.equal(enCentimes('0,01'), 1);
+  });
+
+  it('enCentimes refuse trois décimales, zéro, le négatif et le non-numérique', () => {
+    for (const saisie of ['1,234', '0', '0,00', '-5', '-0,50', '', 'abc', '1,2,3', null, undefined]) {
+      assert.throws(() => enCentimes(saisie), Error, `saisie refusée : ${String(saisie)}`);
+    }
+  });
+
+  it('enEuros formate avec espace insécable et virgule décimale', () => {
+    assert.equal(enEuros(123450), `1${NBSP}234,50`);
+    assert.equal(enEuros(50), '0,50');
+    assert.equal(enEuros(0), '0,00');
+    assert.equal(enEuros(5), '0,05');
+    assert.equal(enEuros(100000000), `1${NBSP}000${NBSP}000,00`);
+    assert.equal(enEuros(-123450), `-1${NBSP}234,50`, 'le négatif s’affiche (un solde peut l’être)');
+  });
+
+  it('enEuros refuse ce qui n’est pas un entier de centimes', () => {
+    for (const valeur of [12.5, NaN, '100', null, undefined]) {
+      assert.throws(() => enEuros(valeur), Error, `valeur refusée : ${String(valeur)}`);
+    }
+  });
+
+  it('le formatage et la saisie sont réciproques, et identiques à ceux du domaine', () => {
+    for (const centimes of [1, 99, 100, 101, 123450, 99999999]) {
+      assert.equal(enCentimes(enEuros(centimes)), centimes);
+      assert.equal(enEuros(centimes), enEurosDomaine(centimes));
+    }
+    for (const saisie of ['1 234,50', '0,5', '12', '7,05']) {
+      assert.equal(enCentimes(saisie), enCentimesDomaine(saisie));
+    }
   });
 });
