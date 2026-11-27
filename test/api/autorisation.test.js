@@ -7,7 +7,6 @@ import { ROUTES_ESPACE_PROFESSEUR, ROUTES_PROFESSEUR, ROUTES_PUBLIQUES, figureDa
 // Quand une route factice devient réelle, elle change de liste au lieu de disparaître : le balayage 401/403 garde ainsi toutes les routes d’administration.
 // Factices : pas encore écrites, enregistrées ici comme routes de test (balayage complet en tâche 13).
 const ROUTES_ADMINISTRATION_FACTICES = [
-  ['POST', '/api/depenses'],
   ['GET', '/api/synthese'],
   ['POST', '/api/annees/cloture'],
 ];
@@ -23,6 +22,11 @@ const ROUTES_ADMINISTRATION_REELLES = [
   ['GET', '/api/annees'],
   ['GET', '/api/parametres'],
   ['PUT', '/api/parametres'],
+  ['GET', '/api/depenses'],
+  ['POST', '/api/depenses'],
+  ['PUT', '/api/depenses/:id'],
+  ['DELETE', '/api/depenses/:id'],
+  ['GET', '/api/depenses/:id/document'],
 ];
 const ROUTES_ADMINISTRATION = [...ROUTES_ADMINISTRATION_FACTICES, ...ROUTES_ADMINISTRATION_REELLES];
 

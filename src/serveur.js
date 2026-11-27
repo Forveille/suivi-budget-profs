@@ -12,6 +12,7 @@ const app = construireApplication({
   secretCookie: process.env.SECRET_COOKIE,
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   journalisation: true,
+  dossierDocuments: process.env.DOCUMENTS_DIR ?? './documents',
 });
 
 if (!process.env.SECRET_COOKIE) {

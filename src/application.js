@@ -4,13 +4,16 @@ import fastifyCookie from '@fastify/cookie';
 import { ErreurApplicative } from './erreurs.js';
 import { creerHookAutorisation } from './autorisation.js';
 import { creerDepotComptes } from './depots/comptes.js';
+import { creerDepotDepenses } from './depots/depenses.js';
 import { creerDepotDotations } from './depots/dotations.js';
 import { creerDepotParametres } from './depots/parametres.js';
 import { creerDepotProfesseurs } from './depots/professeurs.js';
 import { creerDepotSessions } from './depots/sessions.js';
+import { creerStockage } from './stockage.js';
 import { routesAmorcage } from './routes/amorcage.js';
 import { routesAuthentification } from './routes/authentification.js';
 import { routesAnnees } from './routes/annees.js';
+import { routesDepenses } from './routes/depenses.js';
 import { routesDotations } from './routes/dotations.js';
 import { routesParametres } from './routes/parametres.js';
 import { routesProfesseurs } from './routes/professeurs.js';
@@ -36,6 +39,7 @@ const creerDepots = (db) => (db
     professeurs: creerDepotProfesseurs(db),
     parametres: creerDepotParametres(db),
     dotations: creerDepotDotations(db),
+    depenses: creerDepotDepenses(db),
   }
   : null);
 
@@ -43,12 +47,15 @@ const creerDepots = (db) => (db
  * Construit l'application HTTP. `db` peut être `null` : l'application démarre
  * quand même, répond 503 sur `/api` (sauf `/api/sante`) et accepte sa base
  * plus tard via `app.definirBase(db)`.
- * @param {{ db?: import('mongodb').Db | null, secretCookie?: string, cookieSecure?: boolean, journalisation?: boolean }} [options]
+ * `dossierDocuments` est le dossier des justificatifs ; sans lui, aucune écriture
+ * de document n'est possible (jamais de dossier par défaut deviné ici).
+ * @param {{ db?: import('mongodb').Db | null, secretCookie?: string, cookieSecure?: boolean, journalisation?: boolean, dossierDocuments?: string }} [options]
  * @returns {import('fastify').FastifyInstance}
  */
-export function construireApplication({ db = null, secretCookie, cookieSecure = false, journalisation = false } = {}) {
+export function construireApplication({ db = null, secretCookie, cookieSecure = false, journalisation = false, dossierDocuments } = {}) {
   let depots = creerDepots(db);
   const obtenirDepots = () => depots;
+  const stockage = creerStockage({ racine: dossierDocuments });
 
   // Les erreurs du cadre (adresse mal encodée, par exemple) partent avant tout
   // hook : elles doivent quand même sortir au format `{ message, details }`.
@@ -60,6 +67,8 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
   app.decorate('definirBase', (nouvelleBase) => {
     depots = creerDepots(nouvelleBase);
   });
+  // Réutilisable par toute route qui sert un justificatif (espace professeur compris).
+  app.decorate('stockage', stockage);
   app.decorateRequest('session', null);
   app.decorateRequest('compte', null);
   app.decorateRequest('identifiantSession', null);
@@ -74,6 +83,7 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.register(routesAuthentification, { obtenirDepots, cookieSecure });
     api.register(routesProfesseurs, { obtenirDepots });
     api.register(routesDotations, { obtenirDepots });
+    api.register(routesDepenses, { obtenirDepots, stockage });
     api.register(routesParametres, { obtenirDepots });
     api.register(routesAnnees, { obtenirDepots });
     api.setNotFoundHandler(async (requete, reponse) => reponse.code(404).send({ message: 'Cette adresse n’existe pas.', details: {} }));
