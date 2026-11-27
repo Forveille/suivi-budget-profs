@@ -10,12 +10,12 @@ import { erreurConflit, erreurValidation } from '../erreurs.js';
 export function preparerCloture({ anneeSource, professeurs, dotationsParProfesseur, depensesParProfesseur }) {
   const lignes = professeurs
     .filter((professeur) => professeur.actif)
-    .map(({ id, nom, prenom }) => {
-      const dotations = dotationsParProfesseur[id] ?? [];
-      const depenses = depensesParProfesseur[id] ?? [];
+    .map(({ _id, nom, prenom }) => {
+      const dotations = dotationsParProfesseur[_id] ?? [];
+      const depenses = depensesParProfesseur[_id] ?? [];
       const dotationSource = dotations.find((dotation) => dotation.anneeScolaire === anneeSource);
       return {
-        professeurId: id,
+        professeurId: _id,
         nom,
         prenom,
         restant: restantPour(dotations, depenses, anneeSource),

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { preparerCloture, construireDotations } from '../../src/domaine/cloture.js';
 
-const prof = (id, nom, prenom, actif = true) => ({ id, nom, prenom, actif });
+const prof = (_id, nom, prenom, actif = true) => ({ _id, nom, prenom, actif });
 const dot = (anneeScolaire, montantInitial, reportActif = false) => ({ anneeScolaire, montantInitial, reportActif });
 const dep = (anneeScolaire, montant) => ({ anneeScolaire, montant });
 
@@ -102,4 +102,17 @@ test('construireDotations accepte un montant nul', () => {
   });
   assert.equal(dotation.montantInitial, 0);
   assert.equal(dotation.reportActif, true);
+});
+
+test('construireDotations refuse un reportActif non booléen', () => {
+  for (const reportActif of ['0', 1, undefined]) {
+    assert.throws(
+      () => construireDotations({
+        anneeCible: '2027-2028',
+        choix: [{ professeurId: 'p1', montantInitial: 100, reportActif }],
+        dotationsExistantes: [],
+      }),
+      { statut: 400 },
+    );
+  }
 });
