@@ -249,7 +249,16 @@ describe('autorisation', () => {
     // HEAD, ajouté d'office par Fastify en face de chaque GET, est balayé aussi :
     // il lit la même table que GET, sans quoi on changerait de verbe pour passer.
     const routesApi = routes.filter((route) => route.includes(' /api/'));
-    assert.ok(routesApi.length >= ROUTES_ADMINISTRATION.length + 7, `routes balayées : ${routesApi.join(', ')}`);
+    // Le balayage ne vaut que s'il a vraiment vu toutes les routes réelles : une
+    // collecte vide, ou amputée, passerait sinon sans rien prouver.
+    const attendues = [
+      ...ROUTES_ADMINISTRATION.map(([method, url]) => `${method} ${url}`),
+      ...ROUTES_PUBLIQUES,
+      ...ROUTES_PROFESSEUR,
+    ];
+    for (const route of attendues) {
+      assert.ok(routesApi.includes(route), `route non balayée : ${route} (balayées : ${routesApi.join(', ')})`);
+    }
 
     for (const route of routesApi) {
       const [method, motif] = route.split(' ');

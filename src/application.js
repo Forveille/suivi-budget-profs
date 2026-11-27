@@ -16,6 +16,7 @@ import { routesAnnees } from './routes/annees.js';
 import { routesCloture } from './routes/cloture.js';
 import { routesDepenses } from './routes/depenses.js';
 import { routesDotations } from './routes/dotations.js';
+import { routesMonEspace } from './routes/mon-espace.js';
 import { routesParametres } from './routes/parametres.js';
 import { routesProfesseurs } from './routes/professeurs.js';
 import { routesSynthese } from './routes/synthese.js';
@@ -90,6 +91,7 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.register(routesAnnees, { obtenirDepots });
     api.register(routesCloture, { obtenirDepots });
     api.register(routesSynthese, { obtenirDepots });
+    api.register(routesMonEspace, { obtenirDepots, stockage });
     api.setNotFoundHandler(async (requete, reponse) => reponse.code(404).send({ message: 'Cette adresse n’existe pas.', details: {} }));
   }, { prefix: '/api' });
 
