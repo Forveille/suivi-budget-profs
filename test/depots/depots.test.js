@@ -1,0 +1,224 @@
+import { describe, it, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { avantChaque, apresTout } from '../aide/base-test.js';
+import { creerIndex } from '../../src/base.js';
+import { creerDepotProfesseurs } from '../../src/depots/professeurs.js';
+import { creerDepotComptes } from '../../src/depots/comptes.js';
+import { creerDepotSessions } from '../../src/depots/sessions.js';
+import { creerDepotDotations } from '../../src/depots/dotations.js';
+import { creerDepotDepenses } from '../../src/depots/depenses.js';
+import { creerDepotParametres } from '../../src/depots/parametres.js';
+
+let db;
+beforeEach(async () => {
+  db = await avantChaque();
+});
+after(apresTout);
+
+const codeDuplication = (promesse) => assert.rejects(promesse, (e) => e.code === 11000);
+
+describe('base', () => {
+  it('should create indexes idempotently, including the TTL on sessions', async () => {
+    await creerIndex(db);
+    await creerIndex(db);
+    const index = await db.collection('sessions').indexes();
+    const ttl = index.find((i) => i.key.expireLe === 1);
+    assert.equal(ttl?.expireAfterSeconds, 0);
+  });
+});
+
+describe('professeurs', () => {
+  it('should create then read back a teacher with a string _id', async () => {
+    const depot = creerDepotProfesseurs(db);
+    const cree = await depot.creer({ nom: 'Durand', prenom: 'Anne' });
+    assert.equal(typeof cree._id, 'string');
+    const relu = await depot.parId(cree._id);
+    assert.deepEqual(relu, cree);
+    assert.equal(relu.nom, 'Durand');
+    assert.equal(relu.actif, true);
+  });
+
+  it('should return null for an unknown or malformed id', async () => {
+    const depot = creerDepotProfesseurs(db);
+    assert.equal(await depot.parId('pas-un-id'), null);
+    assert.equal(await depot.parId('aaaaaaaaaaaaaaaaaaaaaaaa'), null);
+  });
+
+  it('should exclude inactive teachers when actifsSeulement', async () => {
+    const depot = creerDepotProfesseurs(db);
+    await depot.creer({ nom: 'A', prenom: 'a' });
+    const b = await depot.creer({ nom: 'B', prenom: 'b' });
+    await depot.modifier(b._id, { actif: false });
+    assert.equal((await depot.lister({ actifsSeulement: true })).length, 1);
+    assert.equal((await depot.lister({})).length, 2);
+  });
+
+  it('should update fields and return the updated teacher', async () => {
+    const depot = creerDepotProfesseurs(db);
+    const p = await depot.creer({ nom: 'A', prenom: 'a' });
+    const maj = await depot.modifier(p._id, { nom: 'Z' });
+    assert.equal(maj.nom, 'Z');
+    assert.equal((await depot.parId(p._id)).nom, 'Z');
+  });
+});
+
+describe('comptes', () => {
+  const compte = (extra = {}) => ({ identifiant: 'Anne.Durand', role: 'professeur', professeurId: 'p1', ...extra });
+
+  it('should store a normalised identifier and find it whatever the case', async () => {
+    const depot = creerDepotComptes(db);
+    const cree = await depot.creer(compte());
+    assert.equal(cree.identifiant, 'anne.durand');
+    assert.equal((await depot.parIdentifiant('  ANNE.durand '))._id, cree._id);
+    assert.equal(await depot.parIdentifiant('inconnu'), null);
+  });
+
+  it('should find by id and by professeurId', async () => {
+    const depot = creerDepotComptes(db);
+    const cree = await depot.creer(compte());
+    assert.equal((await depot.parId(cree._id)).identifiant, 'anne.durand');
+    assert.equal(await depot.parId('xyz'), null);
+    assert.equal((await depot.parProfesseurId('p1'))._id, cree._id);
+    assert.equal(await depot.parProfesseurId('autre'), null);
+  });
+
+  it('should throw a duplicate key error for the same identifier', async () => {
+    const depot = creerDepotComptes(db);
+    await depot.creer(compte());
+    await codeDuplication(depot.creer(compte({ identifiant: 'ANNE.DURAND', professeurId: 'p2' })));
+  });
+
+  it('should update an account', async () => {
+    const depot = creerDepotComptes(db);
+    const cree = await depot.creer(compte());
+    const maj = await depot.modifier(cree._id, { echecsConsecutifs: 3 });
+    assert.equal(maj.echecsConsecutifs, 3);
+  });
+
+  it('should tell whether an administrator exists', async () => {
+    const depot = creerDepotComptes(db);
+    assert.equal(await depot.existeAdministrateur(), false);
+    await depot.creer(compte({ identifiant: 'prof' }));
+    assert.equal(await depot.existeAdministrateur(), false);
+    await depot.creer({ identifiant: 'gest', role: 'administrateur' });
+    assert.equal(await depot.existeAdministrateur(), true);
+  });
+});
+
+describe('sessions', () => {
+  it('should create a session expiring in the future with a random string id', async () => {
+    const depot = creerDepotSessions(db);
+    const maintenant = new Date('2026-01-01T10:00:00Z');
+    const s = await depot.creer({ compteId: 'c1', role: 'professeur', professeurId: 'p1', dureeHeures: 8, maintenant });
+    assert.match(s._id, /^[0-9a-f]{64}$/);
+    assert.equal(s.expireLe.toISOString(), '2026-01-01T18:00:00.000Z');
+    const reelle = await depot.creer({ compteId: 'c1', role: 'professeur', professeurId: 'p1', dureeHeures: 1 });
+    assert.ok(reelle.expireLe > new Date());
+    assert.notEqual(reelle._id, s._id);
+    assert.equal((await depot.parId(s._id)).compteId, 'c1');
+  });
+
+  it('should return null for an unknown id', async () => {
+    assert.equal(await creerDepotSessions(db).parId('inconnu'), null);
+  });
+
+  it('should delete one session or all sessions of an account', async () => {
+    const depot = creerDepotSessions(db);
+    const a = await depot.creer({ compteId: 'c1', role: 'professeur', dureeHeures: 1 });
+    const b = await depot.creer({ compteId: 'c1', role: 'professeur', dureeHeures: 1 });
+    const c = await depot.creer({ compteId: 'c2', role: 'professeur', dureeHeures: 1 });
+    await depot.supprimer(a._id);
+    assert.equal(await depot.parId(a._id), null);
+    await depot.supprimerParCompte('c1');
+    assert.equal(await depot.parId(b._id), null);
+    assert.ok(await depot.parId(c._id));
+  });
+});
+
+describe('dotations', () => {
+  const dotation = (extra = {}) => ({ professeurId: 'p1', anneeScolaire: '2025-2026', montantInitial: 10000, reportActif: false, ...extra });
+
+  it('should save and read by year, teacher, and teacher+year', async () => {
+    const depot = creerDepotDotations(db);
+    await depot.enregistrer(dotation());
+    await depot.enregistrer(dotation({ anneeScolaire: '2026-2027' }));
+    await depot.enregistrer(dotation({ professeurId: 'p2' }));
+    assert.equal((await depot.listerParAnnee('2025-2026')).length, 2);
+    assert.equal((await depot.listerParProfesseur('p1')).length, 2);
+    const une = await depot.parProfesseurEtAnnee('p1', '2025-2026');
+    assert.equal(une.montantInitial, 10000);
+    assert.equal(typeof une._id, 'string');
+    assert.equal(await depot.parProfesseurEtAnnee('p1', '1999-2000'), null);
+  });
+
+  it('should throw a duplicate key error for the same teacher and year', async () => {
+    const depot = creerDepotDotations(db);
+    await depot.enregistrer(dotation());
+    await codeDuplication(depot.enregistrer(dotation()));
+  });
+
+  it('should push one modification per changed field with reason', async () => {
+    const depot = creerDepotDotations(db);
+    await depot.enregistrer(dotation());
+    const maintenant = new Date('2026-02-01T09:00:00Z');
+    const maj = await depot.modifier('p1', '2025-2026', { montantInitial: 12000, reportActif: false }, 'Rallonge', maintenant);
+    assert.equal(maj.montantInitial, 12000);
+    assert.deepEqual(maj.modifications, [
+      { date: maintenant, champ: 'montantInitial', ancienneValeur: 10000, nouvelleValeur: 12000, motif: 'Rallonge' },
+    ]);
+  });
+
+  it('should push nothing when nothing changes', async () => {
+    const depot = creerDepotDotations(db);
+    await depot.enregistrer(dotation());
+    const maj = await depot.modifier('p1', '2025-2026', { montantInitial: 10000 }, 'Rien');
+    assert.deepEqual(maj.modifications ?? [], []);
+  });
+
+  it('should insert several, and list known years sorted without duplicates', async () => {
+    const depot = creerDepotDotations(db);
+    await depot.insererPlusieurs([
+      dotation({ anneeScolaire: '2026-2027' }),
+      dotation({ professeurId: 'p2', anneeScolaire: '2026-2027' }),
+      dotation({ anneeScolaire: '2025-2026' }),
+    ]);
+    assert.deepEqual(await depot.anneesConnues(), ['2025-2026', '2026-2027']);
+  });
+});
+
+describe('depenses', () => {
+  const depense = (extra = {}) => ({ professeurId: 'p1', anneeScolaire: '2025-2026', montant: 500, ...extra });
+
+  it('should create, read, update and delete', async () => {
+    const depot = creerDepotDepenses(db);
+    const cree = await depot.creer(depense());
+    assert.equal(typeof cree._id, 'string');
+    assert.equal((await depot.parId(cree._id)).montant, 500);
+    assert.equal((await depot.modifier(cree._id, { montant: 700 })).montant, 700);
+    await depot.supprimer(cree._id);
+    assert.equal(await depot.parId(cree._id), null);
+    assert.equal(await depot.parId('mal-forme'), null);
+  });
+
+  it('should filter by year and teacher', async () => {
+    const depot = creerDepotDepenses(db);
+    await depot.creer(depense());
+    await depot.creer(depense({ professeurId: 'p2' }));
+    await depot.creer(depense({ anneeScolaire: '2026-2027' }));
+    assert.equal((await depot.lister({})).length, 3);
+    assert.equal((await depot.lister({ annee: '2025-2026' })).length, 2);
+    assert.equal((await depot.lister({ annee: '2025-2026', professeurId: 'p1' })).length, 1);
+    assert.equal((await depot.listerParProfesseur('p1')).length, 2);
+  });
+});
+
+describe('parametres', () => {
+  it('should return null on a fresh database then the written config', async () => {
+    const depot = creerDepotParametres(db);
+    assert.equal(await depot.lire(), null);
+    await depot.ecrire({ anneeScolaireCourante: '2025-2026' });
+    await depot.ecrire({ anneeScolaireCourante: '2026-2027' });
+    assert.equal((await depot.lire()).anneeScolaireCourante, '2026-2027');
+    assert.equal(await db.collection('parametres').countDocuments(), 1);
+  });
+});
