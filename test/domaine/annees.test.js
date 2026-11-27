@@ -8,8 +8,10 @@ import {
 } from '../../src/domaine/annees.js';
 
 test('anneeScolairePour bascule au 1er août', () => {
-  assert.equal(anneeScolairePour(new Date('2026-07-31')), '2025-2026');
-  assert.equal(anneeScolairePour(new Date('2026-08-01')), '2026-2027');
+  assert.equal(anneeScolairePour(new Date(2026, 6, 31)), '2025-2026');
+  assert.equal(anneeScolairePour(new Date(2026, 7, 1)), '2026-2027');
+  assert.equal(anneeScolairePour(new Date(2026, 11, 31)), '2026-2027');
+  assert.equal(anneeScolairePour(new Date(2027, 0, 1)), '2026-2027');
 });
 
 test('anneePrecedente et anneeSuivante', () => {
