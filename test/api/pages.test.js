@@ -70,6 +70,28 @@ describe('pages du front', () => {
     }
   });
 
+  it('sert les écrans d’amorçage et d’administration, avec leurs scripts', async () => {
+    app = creerApplication(null);
+    for (const page of ['amorcage', 'administration']) {
+      const reponse = await app.inject({ method: 'GET', url: `/${page}.html` });
+      assert.equal(reponse.statusCode, 200, `${page}.html`);
+      assert.match(reponse.headers['content-type'], /^text\/html/, `${page}.html`);
+      assert.match(reponse.body, new RegExp(`src="js/${page}\\.js"`), `${page}.html charge son script`);
+      const script = await app.inject({ method: 'GET', url: `/js/${page}.js` });
+      assert.equal(script.statusCode, 200, `${page}.js`);
+      assert.match(script.headers['content-type'], /javascript/, `${page}.js`);
+    }
+  });
+
+  it('l’administration a trois sections h2 sous son h1 unique ; ni elle ni l’amorçage n’ont de <form> natif', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
+    const titres = [...source.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
+    assert.deepEqual(titres, ['Professeurs et comptes', 'Dotations', 'Nouvelle année scolaire']);
+    for (const page of ['amorcage', 'administration']) {
+      assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8'), /<form[\s>]/i, `${page}.html : mg-form, jamais <form>`);
+    }
+  });
+
   it('sert les scripts du front en JavaScript', async () => {
     app = creerApplication(null);
     for (const script of ['api.js', 'commun.js']) {

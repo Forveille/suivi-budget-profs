@@ -65,3 +65,30 @@ body {
 .acces mg-button {
   align-self: flex-start;
 }
+
+.section {
+  margin-top: var(--mg-b-size-32);
+}
+
+.section > h2 {
+  margin-bottom: var(--mg-b-size-16);
+}
+
+.ajout {
+  margin-top: var(--mg-b-size-16);
+}
+
+.aide {
+  color: var(--mg-b-color-neutral-70);
+}
+
+.actions-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-b-size-8);
+}
+
+.secret {
+  font-size: var(--mg-b-font-size-h3);
+  user-select: all;
+}

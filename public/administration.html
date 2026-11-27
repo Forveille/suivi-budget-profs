@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Administration – Suivi du budget des professeurs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
+  <link rel="stylesheet" href="commun.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.esm.js"></script>
+</head>
+<body>
+  <mg-app-header>
+    <span slot="header-title">Suivi du budget des professeurs</span>
+    <div slot="header-right" class="identite" id="identite"></div>
+  </mg-app-header>
+  <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
+  <main class="page" id="contenu">
+    <h1>Administration</h1>
+    <div class="messages" id="messages" role="alert"></div>
+
+    <section class="section" aria-labelledby="titre-professeurs">
+      <h2 id="titre-professeurs">Professeurs et comptes</h2>
+      <div id="table-professeurs"></div>
+      <mg-form label-on-top id="formulaire-professeur" identifier="formulaire-professeur" class="ajout">
+        <mg-input-text identifier="nom" label="Nom" required></mg-input-text>
+        <mg-input-text identifier="prenom" label="Prénom" required></mg-input-text>
+        <mg-button slot="actions" type="submit">Ajouter le professeur</mg-button>
+      </mg-form>
+    </section>
+
+    <section class="section" aria-labelledby="titre-dotations">
+      <h2 id="titre-dotations">Dotations</h2>
+      <div id="zone-annee"></div>
+      <p class="aide" id="aide-dotations">Montants en euros. Un motif est demandé dès que le montant d’une dotation existante change.</p>
+      <mg-form id="formulaire-dotations" identifier="formulaire-dotations">
+        <div id="table-dotations"></div>
+        <mg-button slot="actions" type="submit">Enregistrer les dotations</mg-button>
+      </mg-form>
+    </section>
+
+    <section class="section" aria-labelledby="titre-annee">
+      <h2 id="titre-annee">Nouvelle année scolaire</h2>
+      <p>La clôture reporte, ou non, les soldes de l’année qui se termine sur la suivante.</p>
+      <mg-button variant="primary" id="vers-cloture">Préparer la clôture de l’année</mg-button>
+    </section>
+  </main>
+
+  <mg-modal id="modal-secret" modal-title="Mot de passe initial" dialog-role="alertdialog">
+    <mg-message variant="warning">Ce mot de passe ne sera plus jamais affiché. Notez-le maintenant et transmettez-le à son titulaire : il devra le changer à sa première connexion.</mg-message>
+    <p>Compte : <strong id="secret-identifiant"></strong></p>
+    <p>Mot de passe : <code class="secret" id="secret-valeur"></code></p>
+    <div class="messages" id="messages-secret" role="alert"></div>
+    <mg-button slot="actions" variant="flat" id="copier-secret">Copier le mot de passe</mg-button>
+    <mg-button slot="actions" variant="primary" id="fermer-secret">J’ai noté le mot de passe</mg-button>
+  </mg-modal>
+
+  <mg-modal id="modal-compte" modal-title="Créer un compte">
+    <p id="compte-pour"></p>
+    <div class="messages" id="messages-compte" role="alert"></div>
+    <mg-form label-on-top id="formulaire-compte" identifier="formulaire-compte">
+      <mg-input-text identifier="identifiant-compte" label="Identifiant du compte" help-text="Laissez vide pour utiliser l’identifiant proposé (prénom.nom)."></mg-input-text>
+      <mg-button slot="actions" variant="flat" id="annuler-compte" type="button">Annuler</mg-button>
+      <mg-button slot="actions" variant="primary" type="submit">Créer le compte</mg-button>
+    </mg-form>
+  </mg-modal>
+
+  <mg-modal id="modal-desactivation" modal-title="Désactiver ce professeur ?" dialog-role="alertdialog">
+    <p id="desactivation-texte"></p>
+    <mg-button slot="actions" variant="flat" id="annuler-desactivation">Annuler</mg-button>
+    <mg-button slot="actions" variant="danger" id="confirmer-desactivation">Désactiver et déconnecter</mg-button>
+  </mg-modal>
+
+  <script type="module" src="js/administration.js"></script>
+</body>
+</html>
