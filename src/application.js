@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
 import fastifyCookie from '@fastify/cookie';
 import { ErreurApplicative } from './erreurs.js';
 import { creerHookAutorisation } from './autorisation.js';
@@ -32,6 +34,8 @@ export const configurationJournal = {
   },
   redact: { paths: ['req.headers.cookie', 'req.headers.authorization', 'req.body', 'body'], remove: true },
 };
+
+const DOSSIER_PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 
 const REQUETE_INVALIDE = { message: 'Requête invalide.', details: {} };
 
@@ -94,6 +98,12 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.register(routesMonEspace, { obtenirDepots, stockage });
     api.setNotFoundHandler(async (requete, reponse) => reponse.code(404).send({ message: 'Cette adresse n’existe pas.', details: {} }));
   }, { prefix: '/api' });
+
+  // Pages du front, servies telles quelles. Une adresse inconnue hors de /api rend
+  // une page HTML d'erreur (le gestionnaire de /api, lui, reste en JSON : sans
+  // `wildcard: false`, la route générique de @fastify/static avalerait /api/*).
+  app.register(fastifyStatic, { root: DOSSIER_PUBLIC, wildcard: false });
+  app.setNotFoundHandler((requete, reponse) => reponse.code(404).sendFile('introuvable.html'));
 
   app.setErrorHandler((erreur, requete, reponse) => {
     if (erreur instanceof ErreurApplicative) {

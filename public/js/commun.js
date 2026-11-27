@@ -1,0 +1,135 @@
+import { appel } from './api.js';
+
+const ESPACES = /[   ]/g;
+const FORMAT_MONTANT = /^(\d+)(?:[.,](\d{1,2}))?$/;
+const DELAI_RETOUR_ACCUEIL_MS = 3000;
+
+/** Convertit une saisie en euros (« 1 234,50 ») en centimes entiers, strictement positifs. */
+export function enCentimes(saisie) {
+  const texte = typeof saisie === 'number' ? String(saisie) : saisie;
+  if (typeof texte !== 'string') throw new Error('Montant invalide.');
+  const correspondance = FORMAT_MONTANT.exec(texte.replace(ESPACES, ''));
+  if (!correspondance) throw new Error(`Montant invalide : « ${texte} ».`);
+  const [, euros, decimales = ''] = correspondance;
+  const centimes = Number(euros) * 100 + Number(decimales.padEnd(2, '0'));
+  if (!Number.isSafeInteger(centimes) || centimes <= 0) throw new Error('Le montant doit être strictement positif.');
+  return centimes;
+}
+
+/** Affiche des centimes en euros : espace insécable entre les milliers, virgule décimale. */
+export function enEuros(centimes) {
+  if (!Number.isSafeInteger(centimes)) throw new Error('Montant en centimes invalide.');
+  const signe = centimes < 0 ? '-' : '';
+  const absolu = Math.abs(centimes);
+  const euros = String(Math.floor(absolu / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const reste = String(absolu % 100).padStart(2, '0');
+  return `${signe}${euros},${reste}`;
+}
+
+/** Crée un élément avec ses attributs et son texte (jamais de HTML interprété). */
+export function creer(balise, attributs = {}, texte = '') {
+  const element = document.createElement(balise);
+  for (const [nom, valeur] of Object.entries(attributs)) element.setAttribute(nom, valeur);
+  element.textContent = texte;
+  return element;
+}
+
+/** Affiche un message dans la zone `#messages`, à la place de ceux qui s'y trouvent. */
+export function afficherMessage(message, variante) {
+  const zone = document.getElementById('messages');
+  zone.replaceChildren(creer('mg-message', { variant: variante }, message));
+}
+
+/** Affiche une erreur à l'usager : le message de l'API, jamais une trace technique. */
+export function afficherErreur(message) {
+  afficherMessage(message, 'danger');
+}
+
+/** Efface la zone `#messages`. */
+export function effacerMessages() {
+  document.getElementById('messages').replaceChildren();
+}
+
+/** Se déconnecte, puis revient à l'écran de connexion quoi qu'il arrive. */
+async function seDeconnecter() {
+  try {
+    await appel('POST', '/api/deconnexion');
+  } finally {
+    location.replace('connexion.html');
+  }
+}
+
+const ENTREES_ADMINISTRATEUR = [
+  { page: 'index', href: 'index.html', libelle: 'Accueil' },
+  { page: 'saisie', href: 'saisie.html', libelle: 'Saisir une dépense' },
+  { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
+  { page: 'administration', href: 'administration.html', libelle: 'Administration' },
+  { page: 'cloture', href: 'cloture.html', libelle: 'Clôture de l’année' },
+  { page: 'mot-de-passe', href: 'mot-de-passe.html', libelle: 'Mot de passe' },
+];
+
+const ENTREES_PROFESSEUR = [
+  { page: 'mon-espace', href: 'mon-espace.html', libelle: 'Mon espace' },
+  { page: 'mot-de-passe', href: 'mot-de-passe.html', libelle: 'Mot de passe' },
+];
+
+/**
+ * Remplit l'identité (nom + déconnexion) et le menu, limité à ce que le rôle permet.
+ * Ce n'est pas une mesure de sécurité (l'API refuse de toute façon) : c'est de la clarté.
+ * @param {string} pageActive nom de la page sans extension, ex. `'index'`
+ * @param {{ nomAffiche: string, role: string }} moi
+ */
+export function afficherNavigation(pageActive, moi) {
+  const identite = document.getElementById('identite');
+  const deconnexion = creer('mg-button', { variant: 'flat' }, 'Se déconnecter');
+  deconnexion.addEventListener('click', seDeconnecter);
+  identite.replaceChildren(creer('span', {}, moi.nomAffiche), deconnexion);
+
+  const entrees = moi.role === 'administrateur' ? ENTREES_ADMINISTRATEUR : ENTREES_PROFESSEUR;
+  const menu = creer('mg-menu', { label: 'Pages de l’application' });
+  for (const entree of entrees) {
+    const element = creer('mg-menu-item', { href: entree.href, status: entree.page === pageActive ? 'active' : 'visible' });
+    element.append(creer('span', { slot: 'label' }, entree.libelle));
+    menu.append(element);
+  }
+  document.getElementById('navigation').replaceChildren(menu);
+}
+
+/** Une promesse qui ne se résout jamais : la page en cours est abandonnée (redirection ou erreur affichée). */
+const abandonnerLaPage = () => new Promise(() => {});
+
+/**
+ * Garde commune de toutes les pages, à appeler en premier. Enchaîne les redirections :
+ * amorçage nécessaire, non connecté, changement de mot de passe imposé, mauvais rôle.
+ * Quand la page doit être abandonnée, la promesse ne se résout jamais : le code
+ * qui suit l'`await` ne s'exécute pas.
+ * @param {'administrateur' | 'professeur' | null} role `null` : tout compte connecté convient
+ * @returns {Promise<{ identifiant: string, role: string, professeurId: string | null, nomAffiche: string, doitChangerMotDePasse: boolean }>}
+ */
+export async function exigerRole(role) {
+  let moi;
+  try {
+    const { necessaire } = await appel('GET', '/api/amorcage');
+    if (necessaire) {
+      location.replace('amorcage.html');
+      return abandonnerLaPage();
+    }
+    moi = await appel('GET', '/api/moi');
+  } catch (erreur) {
+    // 401 : api.js redirige déjà vers la connexion.
+    if (erreur.statut !== 401) afficherErreur(erreur.message);
+    return abandonnerLaPage();
+  }
+
+  const surLaPageMotDePasse = location.pathname.endsWith('/mot-de-passe.html');
+  if (moi.doitChangerMotDePasse && !surLaPageMotDePasse) {
+    location.replace('mot-de-passe.html');
+    return abandonnerLaPage();
+  }
+  if (role !== null && moi.role !== role) {
+    afficherErreur('Cette page n’est pas accessible avec votre compte. Retour à l’accueil…');
+    setTimeout(() => location.replace('index.html'), DELAI_RETOUR_ACCUEIL_MS);
+    return abandonnerLaPage();
+  }
+  return moi;
+}
