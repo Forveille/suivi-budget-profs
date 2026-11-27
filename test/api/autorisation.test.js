@@ -5,9 +5,9 @@ import { creerApplication, connexion, creerAdministrateur, creerProfesseurAvecCo
 import { ROUTES_ESPACE_PROFESSEUR, ROUTES_PROFESSEUR, ROUTES_PUBLIQUES, figureDans } from '../../src/autorisation.js';
 
 // Quand une route factice devient réelle, elle change de liste au lieu de disparaître : le balayage 401/403 garde ainsi toutes les routes d’administration.
-// Factices : pas encore écrites, enregistrées ici comme routes de test (balayage complet en tâche 13).
+// Factices : routes de test enregistrées par ce fichier seul. Celle-ci existe précisément pour que le balayage ne dépende plus jamais d’une route sur le point de devenir réelle.
 const ROUTES_ADMINISTRATION_FACTICES = [
-  ['POST', '/api/annees/cloture'],
+  ['GET', '/api/zzz-route-de-test'],
 ];
 // Réelles : déjà enregistrées par l’application, jamais ré-enregistrées par le test.
 const ROUTES_ADMINISTRATION_REELLES = [
@@ -20,6 +20,8 @@ const ROUTES_ADMINISTRATION_REELLES = [
   ['GET', '/api/dotations'],
   ['PUT', '/api/dotations/:professeurId'],
   ['GET', '/api/annees'],
+  ['GET', '/api/annees/cloture'],
+  ['POST', '/api/annees/cloture'],
   ['GET', '/api/parametres'],
   ['PUT', '/api/parametres'],
   ['GET', '/api/depenses'],
@@ -220,7 +222,7 @@ describe('autorisation', () => {
     enregistrerRoutesAdministration();
     const { compte } = await creerAdministrateur(db);
     const cookie = await connexion(app, 'gestion');
-    const reponse = await app.inject({ method: 'POST', url: '/api/annees/cloture', headers: { cookie } });
+    const reponse = await app.inject({ method: 'GET', url: '/api/zzz-route-de-test', headers: { cookie } });
     assert.equal(reponse.statusCode, 200);
     assert.deepEqual(reponse.json().session, { compteId: compte._id, role: 'administrateur', professeurId: null });
   });

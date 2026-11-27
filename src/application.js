@@ -13,6 +13,7 @@ import { creerStockage } from './stockage.js';
 import { routesAmorcage } from './routes/amorcage.js';
 import { routesAuthentification } from './routes/authentification.js';
 import { routesAnnees } from './routes/annees.js';
+import { routesCloture } from './routes/cloture.js';
 import { routesDepenses } from './routes/depenses.js';
 import { routesDotations } from './routes/dotations.js';
 import { routesParametres } from './routes/parametres.js';
@@ -87,6 +88,7 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.register(routesDepenses, { obtenirDepots, stockage });
     api.register(routesParametres, { obtenirDepots });
     api.register(routesAnnees, { obtenirDepots });
+    api.register(routesCloture, { obtenirDepots });
     api.register(routesSynthese, { obtenirDepots });
     api.setNotFoundHandler(async (requete, reponse) => reponse.code(404).send({ message: 'Cette adresse n’existe pas.', details: {} }));
   }, { prefix: '/api' });
