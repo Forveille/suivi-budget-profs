@@ -92,3 +92,23 @@ body {
   font-size: var(--mg-b-font-size-h3);
   user-select: all;
 }
+
+.solde {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-b-size-8);
+  margin: var(--mg-b-size-16) 0;
+  padding: var(--mg-b-size-16);
+}
+
+.solde > * {
+  margin: 0;
+}
+
+.solde__restant {
+  font-size: var(--mg-b-font-size-h3);
+}
+
+.saisie {
+  max-width: 64rem;
+}

@@ -70,9 +70,9 @@ describe('pages du front', () => {
     }
   });
 
-  it('sert les écrans d’amorçage et d’administration, avec leurs scripts', async () => {
+  it('sert les écrans d’amorçage, d’administration et de saisie, avec leurs scripts', async () => {
     app = creerApplication(null);
-    for (const page of ['amorcage', 'administration']) {
+    for (const page of ['amorcage', 'administration', 'saisie']) {
       const reponse = await app.inject({ method: 'GET', url: `/${page}.html` });
       assert.equal(reponse.statusCode, 200, `${page}.html`);
       assert.match(reponse.headers['content-type'], /^text\/html/, `${page}.html`);
@@ -87,7 +87,7 @@ describe('pages du front', () => {
     const source = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
     const titres = [...source.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
     assert.deepEqual(titres, ['Professeurs et comptes', 'Dotations', 'Nouvelle année scolaire']);
-    for (const page of ['amorcage', 'administration']) {
+    for (const page of ['amorcage', 'administration', 'saisie']) {
       assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8'), /<form[\s>]/i, `${page}.html : mg-form, jamais <form>`);
     }
   });
@@ -298,10 +298,60 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
   });
 
   it('administration.html : tous les mg-form portent label-on-top', () => {
-    for (const page of ['administration', 'amorcage']) {
+    for (const page of ['administration', 'amorcage', 'saisie']) {
       for (const [balise] of readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8').matchAll(/<mg-form\b[^>]*>/g)) {
         assert.match(balise, /\slabel-on-top[\s>]/, `${page}.html : ${balise}`);
       }
     }
+  });
+});
+
+describe('écran de saisie d’une dépense (public/saisie.html)', () => {
+  const source = readFileSync(join(DOSSIER_PUBLIC, 'saisie.html'), 'utf8');
+
+  it('annonce les formats acceptés et la taille maximale avant l’envoi, et le rôle de la date', () => {
+    assert.match(source, /pdf, jpg, jpeg, png, docx, xlsx/i);
+    assert.match(source, /10 Mo/);
+    assert.match(source, /<mg-input-file\b[^>]*\saccept="[^"]*\.pdf[^"]*"/);
+    assert.match(source, /n’influe pas sur l’année d’imputation/);
+  });
+
+  it('place l’année puis le professeur avant la date, le libellé, le montant et le justificatif', () => {
+    const reperes = ['zone-annee', 'zone-professeur', 'encart-solde', 'identifier="date"', 'identifier="libelle"', 'identifier="montant"', 'identifier="justificatif"'];
+    const ordre = reperes.map((repere) => source.indexOf(repere));
+    assert.ok(ordre.every((position) => position >= 0), 'tous les repères sont présents');
+    assert.deepEqual(ordre, [...ordre].sort((a, b) => a - b), 'ordre de la disposition');
+  });
+});
+
+describe('décisions de l’écran de saisie (public/js/calculs.js)', async () => {
+  const { dateDuJour, decrireDotation, depasseLeRestant, sansDotation } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('dateDuJour rend la date locale au format AAAA-MM-JJ', () => {
+    assert.equal(dateDuJour(new Date(2026, 8, 4)), '2026-09-04');
+    assert.equal(dateDuJour(new Date(2026, 11, 31, 23, 59)), '2026-12-31', 'tard le soir, toujours le jour local');
+    assert.equal(dateDuJour(new Date(2026, 0, 1, 0, 5)), '2026-01-01');
+  });
+
+  it('decrireDotation précise la part reportée seulement quand elle n’est pas nulle', () => {
+    const normalise = (texte) => texte.replace(/\s/g, ' ');
+    assert.equal(normalise(decrireDotation({ dotation: 54230, report: 4230 })), '542,30 € dont 42,30 € reportés');
+    assert.equal(normalise(decrireDotation({ dotation: 150000, report: 0 })), '1 500,00 €');
+  });
+
+  it('sansDotation : pas de ligne, ou une dotation nulle', () => {
+    assert.equal(sansDotation(undefined), true);
+    assert.equal(sansDotation({ dotation: 0, report: 0 }), true);
+    assert.equal(sansDotation({ dotation: 100, report: 0 }), false);
+  });
+
+  it('depasseLeRestant : strictement au-dessus du restant, saisie illisible ou vide sans avertissement', () => {
+    assert.equal(depasseLeRestant('100,01', 10000), true);
+    assert.equal(depasseLeRestant('100', 10000), false, 'égal au restant : pas de dépassement');
+    assert.equal(depasseLeRestant('50', 10000), false);
+    assert.equal(depasseLeRestant('10', -500), true, 'restant déjà négatif');
+    assert.equal(depasseLeRestant('', 10000), false);
+    assert.equal(depasseLeRestant('abc', 10000), false);
+    assert.equal(depasseLeRestant(12.5, 1000), true, 'nombre produit par mg-input-numeric');
   });
 });
