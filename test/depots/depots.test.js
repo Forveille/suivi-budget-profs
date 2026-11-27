@@ -62,6 +62,12 @@ describe('professeurs', () => {
   });
 });
 
+describe('harnais', () => {
+  it('should work on a database whose name ends with -test', () => {
+    assert.ok(db.databaseName.endsWith('-test'), `base inattendue : ${db.databaseName}`);
+  });
+});
+
 describe('comptes', () => {
   const compte = (extra = {}) => ({ identifiant: 'Anne.Durand', role: 'professeur', professeurId: 'p1', ...extra });
 
@@ -86,6 +92,13 @@ describe('comptes', () => {
     const depot = creerDepotComptes(db);
     await depot.creer(compte());
     await codeDuplication(depot.creer(compte({ identifiant: 'ANNE.DURAND', professeurId: 'p2' })));
+  });
+
+  it('should return null without querying for a non-string identifier or professeurId', async () => {
+    const depot = creerDepotComptes(db);
+    await depot.creer(compte({ professeurId: 'p1' }));
+    assert.equal(await depot.parIdentifiant({ $ne: null }), null);
+    assert.equal(await depot.parProfesseurId({ $ne: null }), null);
   });
 
   it('should update an account', async () => {
@@ -120,6 +133,19 @@ describe('sessions', () => {
 
   it('should return null for an unknown id', async () => {
     assert.equal(await creerDepotSessions(db).parId('inconnu'), null);
+  });
+
+  it('should return null for a non-string id instead of matching any session', async () => {
+    const depot = creerDepotSessions(db);
+    await depot.creer({ compteId: 'c1', role: 'professeur', dureeHeures: 1 });
+    assert.equal(await depot.parId({ $ne: null }), null);
+  });
+
+  it('should return the same object on creation and re-read, professeurId null for an administrator', async () => {
+    const depot = creerDepotSessions(db);
+    const s = await depot.creer({ compteId: 'c1', role: 'administrateur', dureeHeures: 1 });
+    assert.equal(s.professeurId, null);
+    assert.deepEqual(await depot.parId(s._id), s);
   });
 
   it('should delete one session or all sessions of an account', async () => {

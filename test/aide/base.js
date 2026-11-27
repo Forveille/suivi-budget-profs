@@ -9,6 +9,9 @@ const COLLECTIONS = ['professeurs', 'comptes', 'sessions', 'dotations', 'depense
  * @returns {Promise<import('mongodb').Db>}
  */
 export async function avantChaque() {
+  if (!NOM_BASE_TEST.endsWith('-test')) {
+    throw new Error(`Refus de vider la base "${NOM_BASE_TEST}" : le nom d'une base de test doit se terminer par "-test".`);
+  }
   const db = await connecter({ uri: URI, nomBase: NOM_BASE_TEST });
   await Promise.all(COLLECTIONS.map((nom) => db.collection(nom).deleteMany({})));
   await creerIndex(db);

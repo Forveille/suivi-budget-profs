@@ -9,10 +9,12 @@ export function creerDepotComptes(db) {
   const collection = db.collection('comptes');
   return {
     async parIdentifiant(identifiant) {
+      if (typeof identifiant !== 'string') return null;
       return versObjetSimple(await collection.findOne({ identifiant: normaliserIdentifiant(identifiant) }));
     },
     parId: (id) => lireParId(collection, id),
     async parProfesseurId(professeurId) {
+      if (typeof professeurId !== 'string') return null;
       return versObjetSimple(await collection.findOne({ professeurId }));
     },
     creer: (compte) => inserer(collection, { ...compte, identifiant: normaliserIdentifiant(compte.identifiant) }),

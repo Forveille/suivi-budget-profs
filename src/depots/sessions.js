@@ -14,14 +14,16 @@ export function creerDepotSessions(db) {
         _id: randomBytes(32).toString('hex'),
         compteId,
         role,
-        professeurId,
+        professeurId: professeurId ?? null,
         creeLe: maintenant,
         expireLe: new Date(maintenant.getTime() + dureeHeures * MS_PAR_HEURE),
       };
       await collection.insertOne({ ...session });
       return session;
     },
-    parId: (id) => collection.findOne({ _id: id }),
+    async parId(id) {
+      return typeof id === 'string' ? collection.findOne({ _id: id }) : null;
+    },
     async supprimer(id) {
       await collection.deleteOne({ _id: id });
     },
