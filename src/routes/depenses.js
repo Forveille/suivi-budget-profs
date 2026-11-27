@@ -134,8 +134,13 @@ export async function routesDepenses(api, { obtenirDepots, stockage }) {
   }
 
   api.get('/depenses', async (requete) => {
-    const { annee, professeurId } = requete.query ?? {};
-    if (annee !== undefined && !estAnneeValide(annee)) {
+    const { professeurId } = requete.query ?? {};
+    let { annee } = requete.query ?? {};
+    // Comme GET /api/dotations : sans « annee », l'année courante. Sans paramètre en base, rien à lister.
+    if (annee === undefined) {
+      annee = (await obtenirDepots().parametres.lire())?.anneeScolaireCourante;
+      if (!annee) return [];
+    } else if (!estAnneeValide(annee)) {
       throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
     }
     if (professeurId !== undefined && typeof professeurId !== 'string') {

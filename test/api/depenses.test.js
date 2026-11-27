@@ -183,16 +183,28 @@ describe('routes dépenses', () => {
       await creer(champsValides({ libelle: 'B', anneeScolaire: '2025-2026' }), []);
       await creer(champsValides({ libelle: 'C', professeurId: autre._id }), []);
 
-      const toutes = await app.inject({ method: 'GET', url: '/api/depenses', headers: { cookie } });
-      assert.equal(toutes.statusCode, 200);
-      assert.deepEqual(toutes.json().map((d) => d.libelle), ['A', 'B', 'C']);
-
       const parAnnee = await app.inject({ method: 'GET', url: '/api/depenses?annee=2026-2027', headers: { cookie } });
       assert.deepEqual(parAnnee.json().map((d) => d.libelle), ['A', 'C']);
 
       const parProf = await app.inject({ method: 'GET', url: `/api/depenses?annee=2026-2027&professeurId=${professeur._id}`, headers: { cookie } });
       assert.deepEqual(parProf.json().map((d) => d.libelle), ['A']);
       assert.equal(parProf.body.includes('cheminRelatif'), false);
+    });
+
+    it('sans annee, ne rend que les dépenses de l’année courante, comme les dotations', async () => {
+      await db.collection('parametres').updateOne({ _id: 'config' }, { $set: { anneeScolaireCourante: '2026-2027' } }, { upsert: true });
+      await creer(champsValides({ libelle: 'Courante' }), []);
+      await creer(champsValides({ libelle: 'Ancienne', anneeScolaire: '2025-2026' }), []);
+      const reponse = await app.inject({ method: 'GET', url: '/api/depenses', headers: { cookie } });
+      assert.equal(reponse.statusCode, 200);
+      assert.deepEqual(reponse.json().map((d) => d.libelle), ['Courante']);
+    });
+
+    it('sans annee et sans paramètre en base, rend une liste vide plutôt qu’une erreur', async () => {
+      await creer(champsValides(), []);
+      const reponse = await app.inject({ method: 'GET', url: '/api/depenses', headers: { cookie } });
+      assert.equal(reponse.statusCode, 200);
+      assert.deepEqual(reponse.json(), []);
     });
 
     it('refuse une année mal formée', async () => {
