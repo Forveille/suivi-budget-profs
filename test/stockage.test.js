@@ -1,8 +1,9 @@
-import { describe, it, beforeEach, afterEach } from 'node:test';
+import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { creerStockage } from '../src/stockage.js';
+import { cheminRebut } from '../src/domaine/fichiers.js';
 import { creerDossierTemporaire, supprimerDossierTemporaire, listerFichiers } from './aide/multipart.js';
 
 describe('stockage des justificatifs', () => {
@@ -57,17 +58,27 @@ describe('stockage des justificatifs', () => {
     assert.equal(await readFile(stockage.cheminAbsolu(rebut), 'utf8'), 'contenu');
   });
 
-  it('mettreAuRebut ne remplace jamais un fichier déjà au rebut, même dans la même seconde', async () => {
-    const contenus = ['un', 'deux', 'trois'];
-    const rebuts = [];
-    for (const contenu of contenus) {
-      const document = await deposer({ tampon: Buffer.from(contenu) });
-      rebuts.push(await stockage.mettreAuRebut(document.cheminRelatif));
+  it('mettreAuRebut ne remplace jamais un fichier déjà au rebut, même à la même seconde', async () => {
+    // Horloge figée : les trois mises au rebut visent exactement la même cible, le suffixage est donc forcé.
+    const instant = new Date('2026-11-27T10:00:00Z');
+    mock.timers.enable({ apis: ['Date'], now: instant });
+    try {
+      const contenus = ['un', 'deux', 'trois'];
+      const rebuts = [];
+      for (const contenu of contenus) {
+        const document = await deposer({ tampon: Buffer.from(contenu) });
+        rebuts.push(await stockage.mettreAuRebut(document.cheminRelatif));
+      }
+      const cible = cheminRebut('2026-2027', `${ID}-Facture-Ete.pdf`, instant);
+      assert.equal(rebuts[0], cible);
+      assert.equal(rebuts[1], cible.replace('.pdf', '-2.pdf'));
+      assert.equal(rebuts[2], cible.replace('.pdf', '-3.pdf'));
+      assert.deepEqual(await listerFichiers(dossier), [...rebuts].sort());
+      const relus = await Promise.all(rebuts.map((rebut) => readFile(stockage.cheminAbsolu(rebut), 'utf8')));
+      assert.deepEqual(relus, contenus);
+    } finally {
+      mock.timers.reset();
     }
-    assert.equal(new Set(rebuts).size, 3, `chemins : ${rebuts.join(', ')}`);
-    assert.deepEqual(await listerFichiers(dossier), [...rebuts].sort());
-    const relus = await Promise.all(rebuts.map((rebut) => readFile(stockage.cheminAbsolu(rebut), 'utf8')));
-    assert.deepEqual(relus, contenus);
   });
 
   it('mettreAuRebut échoue sur un fichier absent sans rien créer', async () => {
@@ -103,6 +114,33 @@ describe('stockage des justificatifs', () => {
     for (const piege of ['../secret.txt', '2026-2027/../../secret.txt', '/etc/passwd', '', undefined]) {
       assert.throws(() => stockage.cheminAbsolu(piege), /hors du dossier/, String(piege));
     }
+  });
+
+  it('servirDocument ne dépend que de (reponse, document) : ni session, ni rôle, ni requête', async () => {
+    const document = await deposer();
+    const entetes = {};
+    let envoye;
+    const reponse = {
+      header(nom, valeur) { entetes[nom] = valeur; return this; },
+      send(flux) { envoye = flux; return this; },
+    };
+    assert.equal(stockage.servirDocument.length, 2);
+    const rendu = await stockage.servirDocument(reponse, document);
+    assert.equal(rendu, reponse);
+    assert.equal(entetes['Content-Disposition'], "attachment; filename*=UTF-8''Facture%20%C3%89t%C3%A9.pdf");
+    assert.equal(entetes['Content-Type'], 'application/pdf');
+    assert.equal(entetes['Content-Length'], 7);
+    let lu = '';
+    for await (const morceau of envoye) lu += morceau;
+    assert.equal(lu, 'contenu');
+  });
+
+  it('servirDocument rend 404 quand le fichier a disparu du disque', async () => {
+    const reponse = { header() { return this; }, send() { throw new Error('rien ne doit être envoyé'); } };
+    await assert.rejects(
+      stockage.servirDocument(reponse, { nomOrigine: 'a.pdf', typeMime: 'application/pdf', cheminRelatif: `2026-2027/${ID}-a.pdf` }),
+      (e) => e.statut === 404,
+    );
   });
 
   it('sans dossier configuré, aucune écriture n’est tentée', async () => {
