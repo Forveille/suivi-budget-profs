@@ -196,6 +196,33 @@ describe('route de clôture d’année', () => {
     assert.equal((await parametres.lire()).anneeScolaireCourante, '2026-2027', 'l’année courante ne bouge pas');
   });
 
+  it('POST /api/annees/cloture refuse un professeur inconnu et ne crée aucune dotation', async () => {
+    const durand = await creerProfesseur('Durand');
+    const inconnu = '0123456789abcdef01234567';
+    const reponse = await cloturer({
+      anneeSource: '2026-2027',
+      anneeCible: '2027-2028',
+      choix: [
+        { professeurId: durand._id, montantInitial: 100, reportActif: false },
+        { professeurId: inconnu, montantInitial: 100, reportActif: false },
+      ],
+    });
+    assert.equal(reponse.statusCode, 400);
+    assert.deepEqual(reponse.json().details.professeurIds, [inconnu]);
+    assert.equal(await db.collection('dotations').countDocuments(), 0, 'aucune dotation orpheline ni partielle');
+    assert.equal(await parametres.lire(), null, 'l’année courante ne bouge pas');
+  });
+
+  it('POST /api/annees/cloture accepte un professeur désactivé entre la préparation et l’envoi', async () => {
+    const ancien = await creerProfesseur('Ancien', 'Zoé', false);
+    const reponse = await cloturer({
+      anneeSource: '2026-2027',
+      anneeCible: '2027-2028',
+      choix: [{ professeurId: ancien._id, montantInitial: 100, reportActif: false }],
+    });
+    assert.equal(reponse.statusCode, 200);
+  });
+
   it('POST /api/annees/cloture refuse un choix absent ou invalide, sans rien écrire', async () => {
     const durand = await creerProfesseur('Durand');
     const base = { anneeSource: '2026-2027', anneeCible: '2027-2028' };

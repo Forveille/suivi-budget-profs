@@ -40,7 +40,7 @@ export async function routesCloture(api, { obtenirDepots }) {
   });
 
   api.post('/annees/cloture', async (requete) => {
-    const { dotations, parametres } = obtenirDepots();
+    const { professeurs, dotations, parametres } = obtenirDepots();
     const { anneeSource, anneeCible, choix } = requete.body ?? {};
     if (!estAnneeValide(anneeSource)) {
       throw erreurValidation('« anneeSource » doit avoir la forme « 2026-2027 ».', { champ: 'anneeSource' });
@@ -57,6 +57,15 @@ export async function routesCloture(api, { obtenirDepots }) {
       choix,
       dotationsExistantes: await dotations.listerParAnnee(anneeCible),
     });
+
+    // Une dotation orpheline resterait invisible de la synthèse : on refuse tout identifiant inconnu
+    // (actif ou non : une désactivation entre la préparation et l'envoi ne doit rien bloquer).
+    const connus = new Set((await professeurs.lister()).map((professeur) => professeur._id));
+    const inconnus = nouvelles.map((dotation) => dotation.professeurId).filter((id) => !connus.has(id));
+    if (inconnus.length > 0) {
+      throw erreurValidation('Certains professeurs du choix n’existent pas.', { champ: 'choix', professeurIds: inconnus });
+    }
+
     await dotations.insererPlusieurs(nouvelles);
     // Si cette bascule échoue, l'erreur remonte : un échec visible vaut mieux qu'une année courante fausse.
     await parametres.ecrire({ anneeScolaireCourante: anneeCible });
