@@ -7,11 +7,9 @@ import { ROUTES_ESPACE_PROFESSEUR, ROUTES_PROFESSEUR, ROUTES_PUBLIQUES, figureDa
 // Routes d'administration factices (les professeurs ont maintenant les leurs) : les vraies arrivent aux tâches suivantes,
 // le refus par défaut se prouve dès maintenant (balayage complet en tâche 13).
 const ROUTES_ADMINISTRATION = [
-  ['PUT', '/api/dotations/:id'],
   ['POST', '/api/depenses'],
   ['GET', '/api/synthese'],
   ['POST', '/api/annees/cloture'],
-  ['PUT', '/api/parametres'],
 ];
 
 const urlConcrete = (motif) => motif.replaceAll(/:[^/]+/g, 'valeur');

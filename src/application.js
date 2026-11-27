@@ -4,11 +4,15 @@ import fastifyCookie from '@fastify/cookie';
 import { ErreurApplicative } from './erreurs.js';
 import { creerHookAutorisation } from './autorisation.js';
 import { creerDepotComptes } from './depots/comptes.js';
+import { creerDepotDotations } from './depots/dotations.js';
 import { creerDepotParametres } from './depots/parametres.js';
 import { creerDepotProfesseurs } from './depots/professeurs.js';
 import { creerDepotSessions } from './depots/sessions.js';
 import { routesAmorcage } from './routes/amorcage.js';
 import { routesAuthentification } from './routes/authentification.js';
+import { routesAnnees } from './routes/annees.js';
+import { routesDotations } from './routes/dotations.js';
+import { routesParametres } from './routes/parametres.js';
 import { routesProfesseurs } from './routes/professeurs.js';
 
 /**
@@ -31,6 +35,7 @@ const creerDepots = (db) => (db
     sessions: creerDepotSessions(db),
     professeurs: creerDepotProfesseurs(db),
     parametres: creerDepotParametres(db),
+    dotations: creerDepotDotations(db),
   }
   : null);
 
@@ -68,6 +73,9 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.register(routesAmorcage, { obtenirDepots });
     api.register(routesAuthentification, { obtenirDepots, cookieSecure });
     api.register(routesProfesseurs, { obtenirDepots });
+    api.register(routesDotations, { obtenirDepots });
+    api.register(routesParametres, { obtenirDepots });
+    api.register(routesAnnees, { obtenirDepots });
     api.setNotFoundHandler(async (requete, reponse) => reponse.code(404).send({ message: 'Cette adresse n’existe pas.', details: {} }));
   }, { prefix: '/api' });
 
