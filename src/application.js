@@ -1,0 +1,78 @@
+import { randomBytes } from 'node:crypto';
+import Fastify from 'fastify';
+import fastifyCookie from '@fastify/cookie';
+import { ErreurApplicative } from './erreurs.js';
+import { creerHookAutorisation } from './autorisation.js';
+import { creerDepotComptes } from './depots/comptes.js';
+import { creerDepotParametres } from './depots/parametres.js';
+import { creerDepotProfesseurs } from './depots/professeurs.js';
+import { creerDepotSessions } from './depots/sessions.js';
+import { routesAmorcage } from './routes/amorcage.js';
+import { routesAuthentification } from './routes/authentification.js';
+
+/**
+ * Journal volontairement avare : ni corps de requête, ni en-têtes, donc jamais
+ * de mot de passe ni de cookie de session dans les fichiers de journalisation.
+ */
+export const configurationJournal = {
+  serializers: {
+    req: (requete) => ({ methode: requete.method, url: requete.url }),
+    res: (reponse) => ({ statut: reponse.statusCode }),
+  },
+  redact: { paths: ['req.headers.cookie', 'req.headers.authorization', 'req.body', 'body'], remove: true },
+};
+
+const creerDepots = (db) => (db
+  ? {
+    comptes: creerDepotComptes(db),
+    sessions: creerDepotSessions(db),
+    professeurs: creerDepotProfesseurs(db),
+    parametres: creerDepotParametres(db),
+  }
+  : null);
+
+/**
+ * Construit l'application HTTP. `db` peut être `null` : l'application démarre
+ * quand même, répond 503 sur `/api` (sauf `/api/sante`) et accepte sa base
+ * plus tard via `app.definirBase(db)`.
+ * @param {{ db?: import('mongodb').Db | null, secretCookie?: string, cookieSecure?: boolean, journalisation?: boolean }} [options]
+ * @returns {import('fastify').FastifyInstance}
+ */
+export function construireApplication({ db = null, secretCookie, cookieSecure = false, journalisation = false } = {}) {
+  let depots = creerDepots(db);
+  const obtenirDepots = () => depots;
+
+  const app = Fastify({ logger: journalisation ? configurationJournal : false });
+
+  app.decorate('definirBase', (nouvelleBase) => {
+    depots = creerDepots(nouvelleBase);
+  });
+  app.decorateRequest('session', null);
+  app.decorateRequest('compte', null);
+  app.decorateRequest('identifiantSession', null);
+
+  app.register(fastifyCookie, { secret: secretCookie || randomBytes(32).toString('hex') });
+
+  app.addHook('onRequest', creerHookAutorisation({ obtenirDepots }));
+
+  app.register(async (api) => {
+    api.get('/sante', async () => ({ baseConnectee: obtenirDepots() !== null }));
+    api.register(routesAmorcage, { obtenirDepots });
+    api.register(routesAuthentification, { obtenirDepots, cookieSecure });
+    api.setNotFoundHandler(async (requete, reponse) => reponse.code(404).send({ message: 'Cette adresse n’existe pas.', details: {} }));
+  }, { prefix: '/api' });
+
+  app.setErrorHandler((erreur, requete, reponse) => {
+    if (erreur instanceof ErreurApplicative) {
+      return reponse.code(erreur.statut).send({ message: erreur.message, details: erreur.details ?? {} });
+    }
+    const statut = Number(erreur.statusCode);
+    if (Number.isInteger(statut) && statut >= 400 && statut < 500) {
+      return reponse.code(statut).send({ message: 'Requête invalide.', details: {} });
+    }
+    requete.log.error({ err: erreur }, 'Erreur inattendue');
+    return reponse.code(500).send({ message: 'Une erreur interne est survenue.', details: {} });
+  });
+
+  return app;
+}
