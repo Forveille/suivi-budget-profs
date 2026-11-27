@@ -1,14 +1,8 @@
 import { appel } from './api.js';
 import { afficherErreur } from './commun.js';
+import { anneeScolaireDu } from './calculs.js';
 
-const MOIS_AOUT = 7; // getMonth() : janvier = 0
 const LONGUEUR_MINIMALE = 12;
-
-/** L'année scolaire change au 1er août : en juillet on est encore dans celle qui se termine. */
-export function anneeScolaireDu(date) {
-  const debut = date.getMonth() >= MOIS_AOUT ? date.getFullYear() : date.getFullYear() - 1;
-  return `${debut}-${debut + 1}`;
-}
 
 const formulaire = document.getElementById('formulaire');
 const champ = (identifiant) => formulaire.querySelector(`[identifier="${identifiant}"]`);

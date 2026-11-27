@@ -1,5 +1,6 @@
 import { appel } from './api.js';
-import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enCentimes, enEuros, exigerRole } from './commun.js';
+import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
+import { montantChange, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -28,8 +29,10 @@ let professeurs = [];
 let professeurDuCompte = null;
 let professeurADesactiver = null;
 
-function bouton(libelle, surClic) {
+/** Le nom du professeur est dans le nom accessible : sur une colonne de boutons identiques, il les distingue. */
+function bouton(libelle, professeur, surClic) {
   const element = creer('mg-button', { variant: 'flat' }, libelle);
+  element.append(creer('span', { class: 'mg-u-visually-hidden' }, ` ${professeur.prenom} ${professeur.nom}`));
   element.addEventListener('click', surClic);
   return element;
 }
@@ -43,11 +46,11 @@ function etatDuCompte(compte) {
 function ligneProfesseur(professeur) {
   const actions = creer('div', { class: 'actions-ligne' });
   actions.append(professeur.compte
-    ? bouton('Réinitialiser le mot de passe', () => reinitialiser(professeur))
-    : bouton('Créer un compte', () => demanderCreationCompte(professeur)));
+    ? bouton('Réinitialiser le mot de passe', professeur, () => reinitialiser(professeur))
+    : bouton('Créer un compte', professeur, () => demanderCreationCompte(professeur)));
   actions.append(professeur.actif
-    ? bouton('Désactiver', () => demanderDesactivation(professeur))
-    : bouton('Réactiver', () => changerEtat(professeur, true)));
+    ? bouton('Désactiver', professeur, () => demanderDesactivation(professeur))
+    : bouton('Réactiver', professeur, () => changerEtat(professeur, true)));
 
   const ligne = creer('tr');
   ligne.append(
@@ -197,25 +200,9 @@ let selecteurAnnee = null;
 const formulaireDotations = par('formulaire-dotations');
 const tableDotations = par('table-dotations');
 
-/** Saisie en euros → centimes ; zéro est admis ici (une dotation à 0 est légitime), pas dans `enCentimes`. */
-function versCentimes(saisie) {
-  const texte = String(saisie ?? '').trim();
-  if (texte === '') return null;
-  return /^0+(?:[.,]0{1,2})?$/.test(texte) ? 0 : enCentimes(texte);
-}
-
-/** `undefined` tant que la saisie n'est pas un montant lisible. */
-function montantSaisi(champMontant) {
-  try {
-    return versCentimes(champMontant.value);
-  } catch {
-    return undefined;
-  }
-}
-
 /** Le motif n'est demandé que si le montant d'une dotation existante change. */
 function exigerMotifSiChange(montant, motif, dotation) {
-  const change = montantSaisi(montant) !== dotation.montantInitial;
+  const change = montantChange(montant.value, dotation.montantInitial);
   if (change) {
     motif.removeAttribute('disabled');
     motif.setAttribute('required', '');
@@ -233,16 +220,13 @@ function ligneDotation(professeur, dotation) {
   const montant = creer('mg-input-numeric', {
     identifier: `montant-${professeur._id}`,
     label: `Montant de la dotation de ${nomComplet} (en euros)`,
-    'label-hide': '',
     type: 'decimal',
     'decimal-length': '2',
     min: '0',
-    required: '',
   });
   const motif = creer('mg-input-text', {
     identifier: `motif-${professeur._id}`,
     label: `Motif de la modification pour ${nomComplet}`,
-    'label-hide': '',
     placeholder: dotation ? 'Motif, si le montant change' : 'Non demandé à la création',
     disabled: '',
   });

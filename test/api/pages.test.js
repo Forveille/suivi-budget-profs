@@ -262,3 +262,46 @@ describe('montants du front (public/js/commun.js)', async () => {
     }
   });
 });
+
+describe('décisions des écrans d’amorçage et d’administration (public/js/calculs.js)', async () => {
+  const { anneeScolaireDu, versCentimes, montantChange } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('l’année scolaire bascule au 1er août', () => {
+    assert.equal(anneeScolaireDu(new Date(2026, 6, 31)), '2025-2026', '31 juillet : encore l’année qui se termine');
+    assert.equal(anneeScolaireDu(new Date(2026, 7, 1)), '2026-2027', '1er août : nouvelle année');
+    assert.equal(anneeScolaireDu(new Date(2026, 0, 15)), '2025-2026');
+    assert.equal(anneeScolaireDu(new Date(2026, 11, 31)), '2026-2027');
+  });
+
+  it('versCentimes admet zéro, convertit les montants et rend null pour une saisie vide', () => {
+    assert.equal(versCentimes('0'), 0);
+    assert.equal(versCentimes('0,00'), 0);
+    assert.equal(versCentimes('0.0'), 0);
+    assert.equal(versCentimes('1234.50'), 123450);
+    assert.equal(versCentimes('1 234,5'), 123450);
+    assert.equal(versCentimes(''), null);
+    assert.equal(versCentimes(undefined), null);
+  });
+
+  it('versCentimes refuse le négatif, le non-numérique et trois décimales', () => {
+    for (const saisie of ['-5', 'abc', '1,234']) assert.throws(() => versCentimes(saisie), Error, saisie);
+  });
+
+  it('montantChange ne demande un motif que si le montant diffère de celui enregistré', () => {
+    assert.equal(montantChange('1500.00', 150000), false, 'même montant, autre écriture');
+    assert.equal(montantChange('1 500', 150000), false);
+    assert.equal(montantChange('1600', 150000), true);
+    assert.equal(montantChange('0', 150000), true, 'passer à zéro est un changement');
+    assert.equal(montantChange('0,00', 0), false);
+    assert.equal(montantChange('', 150000), true, 'vider le champ est un changement');
+    assert.equal(montantChange('abc', 150000), true, 'saisie illisible : pas de faux « inchangé »');
+  });
+
+  it('administration.html : tous les mg-form portent label-on-top', () => {
+    for (const page of ['administration', 'amorcage']) {
+      for (const [balise] of readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8').matchAll(/<mg-form\b[^>]*>/g)) {
+        assert.match(balise, /\slabel-on-top[\s>]/, `${page}.html : ${balise}`);
+      }
+    }
+  });
+});
