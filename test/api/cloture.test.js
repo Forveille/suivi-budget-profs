@@ -223,6 +223,18 @@ describe('route de clôture d’année', () => {
     assert.equal(reponse.statusCode, 200);
   });
 
+  it('POST /api/annees/cloture refuse un élément de choix qui n’est pas un objet, sans rien écrire', async () => {
+    const durand = await creerProfesseur('Durand');
+    const valide = { professeurId: durand._id, montantInitial: 100, reportActif: false };
+    for (const choix of [[null], ['texte'], [42], [valide, null], [[]]]) {
+      const reponse = await cloturer({ anneeSource: '2026-2027', anneeCible: '2027-2028', choix });
+      assert.equal(reponse.statusCode, 400, JSON.stringify(choix));
+      assert.deepEqual(Object.keys(reponse.json()).sort(), ['details', 'message']);
+    }
+    assert.equal(await db.collection('dotations').countDocuments(), 0);
+    assert.equal(await parametres.lire(), null);
+  });
+
   it('POST /api/annees/cloture refuse un choix absent ou invalide, sans rien écrire', async () => {
     const durand = await creerProfesseur('Durand');
     const base = { anneeSource: '2026-2027', anneeCible: '2027-2028' };

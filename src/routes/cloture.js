@@ -48,8 +48,8 @@ export async function routesCloture(api, { obtenirDepots }) {
     if (anneeCible !== anneeSuivante(anneeSource)) {
       throw erreurValidation(`« anneeCible » doit être l’année qui suit ${anneeSource}.`, { champ: 'anneeCible', attendue: anneeSuivante(anneeSource) });
     }
-    if (!Array.isArray(choix)) {
-      throw erreurValidation('« choix » doit être la liste des choix par professeur.', { champ: 'choix' });
+    if (!Array.isArray(choix) || !choix.every((element) => element !== null && typeof element === 'object' && !Array.isArray(element))) {
+      throw erreurValidation('« choix » doit être une liste d’objets, un par professeur.', { champ: 'choix' });
     }
 
     const nouvelles = construireDotations({
