@@ -1,0 +1,55 @@
+import { erreurValidation } from '../erreurs.js';
+
+export const TAILLE_MAX_OCTETS = 10 * 1024 * 1024;
+export const EXTENSIONS_AUTORISEES = new Set(['pdf', 'jpg', 'jpeg', 'png', 'docx', 'xlsx']);
+
+const EXTENSION_FINALE = /\.([A-Za-z0-9]+)$/;
+
+function detacherExtension(nom) {
+  const correspondance = EXTENSION_FINALE.exec(nom);
+  if (!correspondance) return { base: nom, extension: '' };
+  return { base: nom.slice(0, correspondance.index), extension: correspondance[1].toLowerCase() };
+}
+
+export function assainirNomFichier(nom) {
+  const { base, extension } = detacherExtension(nom);
+  const assaini = base
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const corps = assaini === '' ? 'document' : assaini;
+  return extension === '' ? corps : `${corps}.${extension}`;
+}
+
+export function verifierFichier({ nomOrigine, taille }) {
+  const { extension } = detacherExtension(nomOrigine);
+  if (!EXTENSIONS_AUTORISEES.has(extension)) {
+    const libelle = extension === '' ? 'aucune extension' : `l’extension « .${extension} »`;
+    throw erreurValidation(
+      `Type de fichier refusé (${libelle}). Extensions autorisées : ${[...EXTENSIONS_AUTORISEES].join(', ')}.`,
+      { champ: 'extension' },
+    );
+  }
+  if (taille > TAILLE_MAX_OCTETS) {
+    const mo = (taille / (1024 * 1024)).toFixed(2);
+    throw erreurValidation(
+      `Fichier trop volumineux (${mo} Mo) : la limite est de ${TAILLE_MAX_OCTETS / (1024 * 1024)} Mo.`,
+      { champ: 'taille' },
+    );
+  }
+}
+
+export function cheminDocument(anneeScolaire, idDepense, nomOrigine) {
+  return `${anneeScolaire}/${idDepense}-${assainirNomFichier(nomOrigine)}`;
+}
+
+function horodatageTriable(date) {
+  const deux = (n) => String(n).padStart(2, '0');
+  return `${date.getUTCFullYear()}${deux(date.getUTCMonth() + 1)}${deux(date.getUTCDate())}`
+    + `-${deux(date.getUTCHours())}${deux(date.getUTCMinutes())}${deux(date.getUTCSeconds())}`;
+}
+
+export function cheminRebut(anneeScolaire, nomOrigine, horodatage) {
+  return `${anneeScolaire}/supprimes/${horodatageTriable(horodatage)}-${assainirNomFichier(nomOrigine)}`;
+}
