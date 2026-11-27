@@ -9,6 +9,7 @@ import { creerDepotProfesseurs } from './depots/professeurs.js';
 import { creerDepotSessions } from './depots/sessions.js';
 import { routesAmorcage } from './routes/amorcage.js';
 import { routesAuthentification } from './routes/authentification.js';
+import { routesProfesseurs } from './routes/professeurs.js';
 
 /**
  * Journal volontairement avare : ni corps de requête, ni en-têtes, donc jamais
@@ -66,6 +67,7 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.get('/sante', async () => ({ baseConnectee: obtenirDepots() !== null }));
     api.register(routesAmorcage, { obtenirDepots });
     api.register(routesAuthentification, { obtenirDepots, cookieSecure });
+    api.register(routesProfesseurs, { obtenirDepots });
     api.setNotFoundHandler(async (requete, reponse) => reponse.code(404).send({ message: 'Cette adresse n’existe pas.', details: {} }));
   }, { prefix: '/api' });
 
