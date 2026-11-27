@@ -4,13 +4,27 @@ import { avantChaque, apresTout } from '../aide/base.js';
 import { creerApplication, connexion, creerAdministrateur, creerProfesseurAvecCompte } from '../aide/application.js';
 import { ROUTES_ESPACE_PROFESSEUR, ROUTES_PROFESSEUR, ROUTES_PUBLIQUES, figureDans } from '../../src/autorisation.js';
 
-// Routes d'administration factices (les professeurs ont maintenant les leurs) : les vraies arrivent aux tâches suivantes,
-// le refus par défaut se prouve dès maintenant (balayage complet en tâche 13).
-const ROUTES_ADMINISTRATION = [
+// Quand une route factice devient réelle, elle change de liste au lieu de disparaître : le balayage 401/403 garde ainsi toutes les routes d’administration.
+// Factices : pas encore écrites, enregistrées ici comme routes de test (balayage complet en tâche 13).
+const ROUTES_ADMINISTRATION_FACTICES = [
   ['POST', '/api/depenses'],
   ['GET', '/api/synthese'],
   ['POST', '/api/annees/cloture'],
 ];
+// Réelles : déjà enregistrées par l’application, jamais ré-enregistrées par le test.
+const ROUTES_ADMINISTRATION_REELLES = [
+  ['GET', '/api/professeurs'],
+  ['POST', '/api/professeurs'],
+  ['PUT', '/api/professeurs/:id'],
+  ['POST', '/api/professeurs/:id/compte'],
+  ['POST', '/api/professeurs/:id/compte/mot-de-passe'],
+  ['GET', '/api/dotations'],
+  ['PUT', '/api/dotations/:professeurId'],
+  ['GET', '/api/annees'],
+  ['GET', '/api/parametres'],
+  ['PUT', '/api/parametres'],
+];
+const ROUTES_ADMINISTRATION = [...ROUTES_ADMINISTRATION_FACTICES, ...ROUTES_ADMINISTRATION_REELLES];
 
 const urlConcrete = (motif) => motif.replaceAll(/:[^/]+/g, 'valeur');
 
@@ -31,7 +45,7 @@ describe('autorisation', () => {
 
   const enregistrerRoutesAdministration = () => {
     app.register(async (instance) => {
-      for (const [method, url] of ROUTES_ADMINISTRATION) {
+      for (const [method, url] of ROUTES_ADMINISTRATION_FACTICES) {
         instance.route({
           method,
           url,
