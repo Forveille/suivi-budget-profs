@@ -7,11 +7,11 @@ import { ROUTES_ESPACE_PROFESSEUR, ROUTES_PROFESSEUR, ROUTES_PUBLIQUES, figureDa
 // Quand une route factice devient réelle, elle change de liste au lieu de disparaître : le balayage 401/403 garde ainsi toutes les routes d’administration.
 // Factices : pas encore écrites, enregistrées ici comme routes de test (balayage complet en tâche 13).
 const ROUTES_ADMINISTRATION_FACTICES = [
-  ['GET', '/api/synthese'],
   ['POST', '/api/annees/cloture'],
 ];
 // Réelles : déjà enregistrées par l’application, jamais ré-enregistrées par le test.
 const ROUTES_ADMINISTRATION_REELLES = [
+  ['GET', '/api/synthese'],
   ['GET', '/api/professeurs'],
   ['POST', '/api/professeurs'],
   ['PUT', '/api/professeurs/:id'],
@@ -220,7 +220,7 @@ describe('autorisation', () => {
     enregistrerRoutesAdministration();
     const { compte } = await creerAdministrateur(db);
     const cookie = await connexion(app, 'gestion');
-    const reponse = await app.inject({ method: 'GET', url: '/api/synthese', headers: { cookie } });
+    const reponse = await app.inject({ method: 'POST', url: '/api/annees/cloture', headers: { cookie } });
     assert.equal(reponse.statusCode, 200);
     assert.deepEqual(reponse.json().session, { compteId: compte._id, role: 'administrateur', professeurId: null });
   });
