@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { avantChaque, apresTout } from '../aide/base-test.js';
+import { avantChaque, apresTout } from '../aide/base.js';
 import { creerIndex } from '../../src/base.js';
 import { creerDepotProfesseurs } from '../../src/depots/professeurs.js';
 import { creerDepotComptes } from '../../src/depots/comptes.js';
