@@ -4,10 +4,9 @@ import { avantChaque, apresTout } from '../aide/base.js';
 import { creerApplication, connexion, creerAdministrateur, creerProfesseurAvecCompte } from '../aide/application.js';
 import { ROUTES_ESPACE_PROFESSEUR, ROUTES_PROFESSEUR, ROUTES_PUBLIQUES, figureDans } from '../../src/autorisation.js';
 
-// Routes d'administration factices : les vraies arrivent aux tâches suivantes,
+// Routes d'administration factices (les professeurs ont maintenant les leurs) : les vraies arrivent aux tâches suivantes,
 // le refus par défaut se prouve dès maintenant (balayage complet en tâche 13).
 const ROUTES_ADMINISTRATION = [
-  ['POST', '/api/professeurs'],
   ['PUT', '/api/dotations/:id'],
   ['POST', '/api/depenses'],
   ['GET', '/api/synthese'],
