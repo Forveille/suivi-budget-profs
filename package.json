@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
-    "start": "node src/serveur.js"
+    "start": "node src/serveur.js",
+    "sauvegarde": "node scripts/sauvegarde.js",
+    "restitution": "node scripts/restitution.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

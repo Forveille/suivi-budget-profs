@@ -1,0 +1,149 @@
+# Suivi du budget des professeurs
+
+Cet outil sert à suivre, année scolaire par année scolaire, l'enveloppe de chaque professeur.
+Le gestionnaire enregistre les factures de chaque professeur, avec leur justificatif (fichier), contre une dotation annuelle ;
+il clôture l'année en choisissant, professeur par professeur, ce qui est reporté sur l'année suivante.
+Chaque professeur peut se connecter pour consulter son propre solde, en lecture seule.
+
+> **Cette version n'est pas prête pour le réseau.** Elle ne fonctionne que sur la machine où elle tourne.
+> Ne l'ouvrez pas aux professeurs avant d'avoir fait tout ce qui est listé dans
+> [Pour ouvrir l'outil aux professeurs](#pour-ouvrir-loutil-aux-professeurs).
+
+## Prérequis
+
+- **Node 22** (`node -v` doit afficher `v22.…`).
+- **Docker Desktop, lancé** : il héberge la base de données MongoDB.
+- Une connexion Internet : les écrans chargent leurs styles depuis un CDN (jsdelivr).
+
+## Démarrage
+
+Dans le dossier de l'application :
+
+```bash
+cp .env.example .env     # une seule fois ; puis changez SECRET_COOKIE (voir ci-dessous)
+docker compose up -d     # démarre la base de données
+npm install              # une seule fois
+npm start                # démarre l'application
+```
+
+Puis ouvrez <http://localhost:3000>.
+
+Dans `.env`, remplacez la valeur de `SECRET_COOKIE` par une longue chaîne aléatoire.
+Sans elle, un secret temporaire est tiré au sort à chaque démarrage et tout le monde est déconnecté à chaque redémarrage.
+
+Pour arrêter : `Ctrl+C` dans le terminal de `npm start`. La base, elle, continue de tourner (`docker compose stop` pour l'arrêter).
+
+### Le port 27018 (et pas 27017)
+
+La base est publiée sur **`127.0.0.1:27018`**. Le port habituel de MongoDB, 27017, est déjà utilisé par un autre projet
+sur cette machine : ne changez pas ce port, et ne pointez jamais cet outil dessus.
+Le réglage est dans `docker-compose.yml` (côté machine) et dans `MONGO_URI` du fichier `.env`. Les deux doivent rester d'accord.
+
+## Premier lancement
+
+Sur une base vide, la page de connexion renvoie vers l'écran **Première configuration** (« amorçage »).
+Il crée en une fois :
+
+- l'**année scolaire** courante (forme `2026-2027`) ;
+- le **compte administrateur** (identifiant et mot de passe de votre choix, 12 caractères au moins).
+
+Cet écran ne sert qu'une fois : dès qu'un administrateur existe, il redirige vers l'accueil.
+Vous arrivez ensuite sur la page **Administration**.
+
+## Créer un compte professeur et remettre son mot de passe
+
+Dans **Administration** :
+
+1. Ajoutez le professeur (**Ajouter le professeur**), puis saisissez sa dotation pour l’année dans la section **Dotations**.
+2. Sur sa ligne, cliquez sur **Créer un compte** (l'identifiant proposé peut être modifié).
+3. Une fenêtre affiche l'**identifiant** et le **mot de passe initial**. **Ce mot de passe n'est affiché qu'une seule fois** :
+   il n'est stocké nulle part en clair. Notez-le et remettez-le au professeur avant de fermer la fenêtre.
+4. À sa première connexion, le professeur est obligé de choisir son propre mot de passe.
+
+Si le mot de passe est perdu : bouton **Réinitialiser le mot de passe** sur la ligne du professeur, qui en affiche un nouveau (une seule fois, lui aussi).
+
+## Où sont les documents
+
+Les justificatifs sont des fichiers dans le dossier `documents/` (réglable avec `DOCUMENTS_DIR`), rangés par année scolaire :
+`documents/2026-2027/…`. Ce dossier n'est pas dans git.
+
+Un justificatif n'est **jamais détruit**. Quand on supprime une dépense, ou qu'on remplace son justificatif par un autre,
+l'ancien fichier est déplacé dans `documents/<annee>/supprimes/` (précédé de la date et de l'heure). Il suffit de l'y retrouver pour le récupérer.
+La ligne de dépense, elle, disparaît bien de la base.
+
+## Sauvegarder
+
+Deux choses doivent voyager ensemble : la **base** et le dossier **`documents/`**. Une base sans ses justificatifs, ou l'inverse, ne restaure rien d'utile.
+
+```bash
+npm run sauvegarde
+```
+
+Docker Desktop doit être lancé et la base démarrée (`docker compose up -d`).
+La commande écrit un dossier daté, par exemple `2026-11-28_14-05-09`, dans `SAUVEGARDE_DIR`
+(par défaut `../sauvegardes-suivi-budget`, c'est-à-dire **à côté** du dossier de l'application, pas dedans).
+Il contient `base.archive` (la base) et `documents/` (copie des justificatifs). L'application peut continuer de tourner pendant la sauvegarde.
+
+**Une sauvegarde rangée sur la même machine disparaît avec elle** (disque mort, vol, effacement).
+Copiez régulièrement le dossier daté ailleurs : clé USB, OneDrive.
+Si l'outil ne vous sert qu'à la rentrée et à la clôture, sauvegardez au minimum après chaque séance de saisie importante et avant toute clôture d'année.
+
+## Restituer une sauvegarde
+
+```bash
+npm run restitution ../sauvegardes-suivi-budget/2026-11-28_14-05-09
+```
+
+(en remplaçant par le dossier daté voulu). La commande :
+
+1. vérifie que Docker répond et que le dossier donné est bien une sauvegarde complète ;
+2. **vous demande confirmation** en nommant la base et le dossier de documents qui vont être **remplacés** : tapez `oui` pour continuer, tout le reste annule sans rien toucher ;
+3. restaure la base (`mongorestore --drop`) puis remplace le dossier des documents par celui de la sauvegarde.
+
+C'est une opération destructrice : tout ce qui a été saisi depuis la sauvegarde est perdu. Arrêtez l'application (`Ctrl+C`) avant de restituer.
+
+Une restitution complète est vérifiée par un test (`test/sauvegarde.test.js`) sur une base de test (`suivi-budget-profs-test`)
+et un dossier temporaire : professeurs, comptes, dotations, dépenses et fichiers sont retrouvés à l'identique.
+Ce test ne touche ni la vraie base ni le vrai dossier `documents/`.
+
+## Si une page dit que la base est injoignable
+
+Le message est : « La base de données est injoignable. Démarrez-la avec « docker compose up -d », puis réessayez. »
+
+1. Lancez **Docker Desktop** et attendez qu'il soit prêt.
+2. Dans le dossier de l'application : `docker compose up -d`.
+3. Réessayez. Pas besoin de redémarrer l'application : elle retente la connexion toute seule toutes les 10 secondes.
+
+Si cela persiste, vérifiez avec `docker compose ps` que le service `mongo` est bien démarré et publié sur `127.0.0.1:27018`.
+
+## Lancer les tests
+
+```bash
+npm test
+```
+
+La base doit être démarrée. Les tests n'utilisent que la base `suivi-budget-profs-test` (le nom d'une base de test doit se terminer par `-test`, sinon ils refusent de tourner).
+
+## Pour ouvrir l'outil aux professeurs
+
+**Aujourd'hui, ce n'est pas prêt.** L'application n'écoute que sur la machine elle-même (`127.0.0.1`), sans HTTPS, et rien ne sauvegarde automatiquement.
+Avant de la proposer aux professeurs, il reste à faire :
+
+- [ ] **Une machine allumée** en permanence (ou aux heures où les professeurs consultent) pour héberger l'application et la base.
+- [ ] **Une adresse stable** que les professeurs peuvent taper (nom de machine ou nom de domaine, pas `localhost`).
+- [ ] **HTTPS** : les mots de passe ne doivent jamais circuler en clair sur le réseau. Il faut un certificat et, en pratique, un serveur frontal (proxy inverse) devant l'application.
+- [ ] **`COOKIE_SECURE=true`** dans `.env`, une fois l'HTTPS en place (sinon le cookie de session circule sans protection ; mais à `true` il ne fonctionne plus en `http://`).
+- [ ] **Écoute hors boucle locale** : l'hôte `127.0.0.1` est écrit en dur dans `src/serveur.js` ; il faut le rendre configurable (ou placer le proxy inverse sur la même machine, ce qui évite de l'ouvrir).
+  Laissez la base MongoDB sur `127.0.0.1` : elle n'a pas de mot de passe et ne doit jamais être exposée.
+- [ ] **Sauvegarde automatisée** : aujourd'hui `npm run sauvegarde` est lancé à la main. Programmez-la (tâche planifiée Windows) et copiez le résultat hors de la machine.
+- [ ] Un `SECRET_COOKIE` long et aléatoire, propre à cette installation.
+
+## Aide-mémoire des commandes
+
+| Commande | Effet |
+|---|---|
+| `docker compose up -d` | démarre la base |
+| `npm start` | démarre l'application sur <http://localhost:3000> |
+| `npm run sauvegarde` | écrit une sauvegarde datée (base + documents) |
+| `npm run restitution <dossier>` | restaure une sauvegarde, après confirmation |
+| `npm test` | lance les tests |
