@@ -87,6 +87,12 @@ test('verifierForceMotDePasse refuse une entrée qui n’est pas une chaîne', (
   }
 });
 
+test('identifiantPropose développe œ et æ, qui ne se décomposent pas', () => {
+  assert.equal(identifiantPropose('Claire', 'Cœur'), 'claire.coeur');
+  assert.equal(identifiantPropose('Œdipe', 'Lætitia'), 'oedipe.laetitia');
+  assert.equal(identifiantPropose('Æon', 'ŒIL'), 'aeon.oeil');
+});
+
 test('identifiantPropose translittère et met en minuscules', () => {
   assert.equal(identifiantPropose('Claire', 'Martin'), 'claire.martin');
   assert.equal(identifiantPropose('Ahmed', 'Benali Éric'), 'ahmed.benali-eric');
@@ -110,9 +116,20 @@ test('apresEchec incrémente sans bloquer sous le seuil', () => {
 test('apresEchec bloque quinze minutes au cinquième échec consécutif', () => {
   const maintenant = new Date('2026-01-01T10:00:00Z');
   const etat = apresEchec({ echecsConsecutifs: 4 }, maintenant);
-  assert.equal(etat.echecsConsecutifs, 5);
+  assert.equal(etat.echecsConsecutifs, 0, 'le compteur repart de zéro avec la période de blocage');
   assert.deepEqual(etat.bloqueJusqua, new Date('2026-01-01T10:15:00Z'));
   assert.equal(maintenant.toISOString(), '2026-01-01T10:00:00.000Z');
+});
+
+test('apresEchec : le blocage réarme le compteur, donc le sixième échec après expiration ne reblocque pas', () => {
+  const t0 = new Date('2026-01-01T10:00:00Z');
+  const bloque = apresEchec({ echecsConsecutifs: 4 }, t0);
+  assert.equal(bloque.echecsConsecutifs, 0, 'le blocage remet le compteur à zéro');
+  assert.ok(bloque.bloqueJusqua);
+  // Le compte est débloqué quinze minutes plus tard ; la faute de frappe suivante (la sixième) ne le bloque pas.
+  const apres = new Date(t0.getTime() + 16 * 60 * 1000);
+  assert.equal(evaluerBlocage({ echecsConsecutifs: bloque.echecsConsecutifs, bloqueJusqua: bloque.bloqueJusqua }, apres).bloque, false);
+  assert.deepEqual(apresEchec({ echecsConsecutifs: bloque.echecsConsecutifs }, apres), { echecsConsecutifs: 1, bloqueJusqua: null });
 });
 
 test('evaluerBlocage rend bloque true tant que le délai n’est pas passé', () => {

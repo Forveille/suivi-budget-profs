@@ -93,7 +93,7 @@ describe('authentification', () => {
       assert.equal((await tenter('gestion', 'mauvais-mot-de-passe')).statusCode, 401);
     }
     const compte = await db.collection('comptes').findOne({ identifiant: 'gestion' });
-    assert.equal(compte.echecsConsecutifs, ECHECS_AVANT_BLOCAGE);
+    assert.equal(compte.echecsConsecutifs, 0, 'le blocage réarme le compteur');
     const minutes = (compte.bloqueJusqua.getTime() - Date.now()) / 60000;
     assert.ok(minutes > DUREE_BLOCAGE_MINUTES - 1 && minutes <= DUREE_BLOCAGE_MINUTES, `blocage de ${minutes} minutes`);
 
@@ -101,6 +101,18 @@ describe('authentification', () => {
     assert.equal(avecLeBonMotDePasse.statusCode, 401);
     assert.equal(avecLeBonMotDePasse.json().message, MESSAGE_ECHEC);
     assert.equal(await db.collection('sessions').countDocuments({}), 0);
+  });
+
+  it('après l’expiration du blocage, la sixième faute de frappe ne rebloque pas le compte', async () => {
+    await creerAdministrateur(db);
+    for (let essai = 0; essai < ECHECS_AVANT_BLOCAGE; essai += 1) await tenter('gestion', 'mauvais-mot-de-passe');
+    await db.collection('comptes').updateOne({ identifiant: 'gestion' }, { $set: { bloqueJusqua: new Date(Date.now() - 1000) } });
+
+    assert.equal((await tenter('gestion', 'mauvais-mot-de-passe')).statusCode, 401);
+    const compte = await db.collection('comptes').findOne({ identifiant: 'gestion' });
+    assert.equal(compte.echecsConsecutifs, 1);
+    assert.equal(compte.bloqueJusqua, null, 'un seul échec après expiration ne doit pas rebloquer');
+    assert.equal((await tenter('gestion', MOT_DE_PASSE_VALIDE)).statusCode, 200, 'le bon mot de passe passe tout de suite');
   });
 
   it('une connexion réussie remet les échecs à zéro et horodate derniereConnexion', async () => {

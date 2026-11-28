@@ -77,6 +77,8 @@ export function identifiantPropose(prenom, nom) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/œ/g, 'oe')
+    .replace(/æ/g, 'ae')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return `${simplifier(prenom)}.${simplifier(nom)}`;
@@ -113,8 +115,9 @@ export function evaluerBlocage({ bloqueJusqua }, maintenant) {
  */
 export function apresEchec({ echecsConsecutifs }, maintenant) {
   const total = echecsConsecutifs + 1;
-  const bloqueJusqua = total >= ECHECS_AVANT_BLOCAGE
-    ? new Date(maintenant.getTime() + DUREE_BLOCAGE_MINUTES * 60 * 1000)
-    : null;
-  return { echecsConsecutifs: total, bloqueJusqua };
+  if (total >= ECHECS_AVANT_BLOCAGE) {
+    // Le blocage réarme le compteur : la période de blocage, pas le total à vie, décide du prochain blocage.
+    return { echecsConsecutifs: 0, bloqueJusqua: new Date(maintenant.getTime() + DUREE_BLOCAGE_MINUTES * 60 * 1000) };
+  }
+  return { echecsConsecutifs: total, bloqueJusqua: null };
 }
