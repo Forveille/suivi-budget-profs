@@ -134,3 +134,30 @@ export function nommerProfesseurs(identifiants, lignes) {
   const noms = new Map(lignes.map((ligne) => [ligne.professeurId, nomDe(ligne)]));
   return identifiants.map((identifiant) => noms.get(identifiant) ?? 'un professeur inconnu');
 }
+
+// ---------------------------------------------------------------- Écran « Mon espace » du professeur
+
+/** « Bonjour Claire Martin » : le professeur voit son nom, preuve qu'il regarde bien son espace. */
+export function salutation({ prenom, nom }) {
+  return `Bonjour ${prenom} ${nom}`;
+}
+
+/** Adresse de téléchargement du justificatif d'une dépense du professeur connecté. */
+export function lienDocument(depenseId) {
+  return `/api/mon-espace/depenses/${encodeURIComponent(depenseId)}/document`;
+}
+
+/**
+ * Les années du sélecteur : celles du professeur (seule source autorisée), plus l'année affichée si elle
+ * n'en fait pas partie, pour que le sélecteur ne mente pas. Aucune année du professeur : aucun sélecteur.
+ */
+export function anneesProposees(annees, anneeAffichee) {
+  if (annees.length === 0) return [];
+  const toutes = anneeAffichee && !annees.includes(anneeAffichee) ? [...annees, anneeAffichee] : annees;
+  return [...toutes].sort();
+}
+
+/** Un restant négatif (dépassement de la dotation) s'affiche en couleur d'alerte. */
+export function restantEnAlerte(restant) {
+  return restant < 0;
+}

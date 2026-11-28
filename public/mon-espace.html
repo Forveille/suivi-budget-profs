@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Mon espace – Suivi du budget des professeurs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
+  <link rel="stylesheet" href="commun.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.esm.js"></script>
+</head>
+<body>
+  <mg-app-header>
+    <span slot="header-title">Suivi du budget des professeurs</span>
+    <div slot="header-right" class="identite" id="identite"></div>
+  </mg-app-header>
+  <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
+  <main class="page" id="contenu">
+    <h1>Mon espace</h1>
+    <div class="messages" id="messages" role="alert"></div>
+    <p id="salutation"></p>
+    <div id="zone-annee" class="choix-annee"></div>
+    <div id="contenu-espace" aria-live="polite"></div>
+    <p class="aide">Une erreur ? Signalez-la au gestionnaire : lui seul peut corriger une dépense.</p>
+  </main>
+  <script type="module" src="js/mon-espace.js"></script>
+</body>
+</html>

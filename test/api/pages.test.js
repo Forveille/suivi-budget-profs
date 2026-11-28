@@ -613,3 +613,91 @@ describe('décisions de l’écran de clôture (public/js/calculs.js)', async ()
     assert.deepEqual(nommerProfesseurs(['b', 'zz'], lignes), ['Paul Durand', 'un professeur inconnu']);
   });
 });
+
+describe('écran « Mon espace » du professeur (public/mon-espace.html)', () => {
+  const source = readFileSync(join(DOSSIER_PUBLIC, 'mon-espace.html'), 'utf8');
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'mon-espace.js'), 'utf8');
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET /mon-espace.html est servie avec son script', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/mon-espace.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/mon-espace\.js"/);
+    const js = await app.inject({ method: 'GET', url: '/js/mon-espace.js' });
+    assert.equal(js.statusCode, 200);
+    assert.match(js.headers['content-type'], /javascript/);
+  });
+
+  it('lecture seule : aucun bouton, aucune modale, aucun formulaire ni champ dans la page', () => {
+    assert.doesNotMatch(source, /<mg-(?:button|modal|form|input)/i);
+    assert.doesNotMatch(source, /<(?:button|form|input|select|textarea)[\s>]/i);
+    assert.doesNotMatch(script, /mg-button|mg-modal|mg-form|'POST'|'PUT'|'PATCH'|'DELETE'/);
+  });
+
+  it('dit à qui s’adresser en cas d’erreur', () => {
+    assert.match(source, /Une erreur \? Signalez-la au gestionnaire : lui seul peut corriger une dépense\./);
+  });
+
+  it('le script n’appelle que les deux routes de l’espace professeur, aucune route d’administration', () => {
+    const interdites = ['/api/synthese', '/api/professeurs', '/api/dotations', '/api/depenses', '/api/annees', '/api/cloture'];
+    for (const route of interdites) assert.ok(!script.includes(route), `mon-espace.js ne doit pas contenir ${route}`);
+    assert.ok(script.includes('/api/mon-espace'));
+    // Un aiguillage reconnaît le piège : `/api/mon-espace/depenses` ne doit pas être pris pour `/api/depenses`.
+    assert.ok(!script.replaceAll('/api/mon-espace', '').includes('/api/'), 'toute autre route /api/ est interdite (hors garde commune)');
+  });
+
+  it('le téléchargement est un vrai lien, jamais une navigation scriptée', () => {
+    assert.ok(script.includes("creer('a', { href:") || script.includes('lienDocument'));
+    assert.ok(!script.includes('location.assign'));
+    assert.ok(!script.includes('location.href'));
+  });
+
+  it('le solde précédent est effacé avant la requête du changement d’année', () => {
+    const debut = script.indexOf('async function charger(');
+    assert.ok(debut >= 0);
+    const avantRequete = script.slice(debut, script.indexOf("await appel('GET'", debut));
+    assert.ok(avantRequete.includes('espace = null;'));
+    assert.ok(avantRequete.includes('++numeroChargement'));
+    assert.ok(script.includes('if (rang !== numeroChargement) return;'));
+  });
+
+  it('le menu d’un professeur ne propose que son espace et le mot de passe', async () => {
+    // afficherNavigation écrit dans le DOM : on lit la table des entrées dans le source.
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    const bloc = commun.slice(commun.indexOf('const ENTREES_PROFESSEUR'), commun.indexOf('];', commun.indexOf('const ENTREES_PROFESSEUR')));
+    assert.deepEqual([...bloc.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), ['mon-espace.html', 'mot-de-passe.html']);
+  });
+});
+
+describe('décisions de l’écran « Mon espace » (public/js/calculs.js)', async () => {
+  const { salutation, lienDocument, anneesProposees, restantEnAlerte } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('salutation nomme le professeur : prénom puis nom', () => {
+    assert.equal(salutation({ prenom: 'Claire', nom: 'Martin' }), 'Bonjour Claire Martin');
+  });
+
+  it('lienDocument vise la route de l’espace professeur, identifiant encodé', () => {
+    assert.equal(lienDocument('abc123'), '/api/mon-espace/depenses/abc123/document');
+    assert.equal(lienDocument('a/b'), '/api/mon-espace/depenses/a%2Fb/document');
+  });
+
+  it('anneesProposees : rien sans année ; sinon les années du professeur, plus celle affichée si elle manque, triées', () => {
+    assert.deepEqual(anneesProposees([], '2026-2027'), [], 'professeur sans dotation ni dépense : pas de sélecteur');
+    assert.deepEqual(anneesProposees(['2025-2026', '2026-2027'], '2026-2027'), ['2025-2026', '2026-2027']);
+    assert.deepEqual(anneesProposees(['2025-2026'], '2026-2027'), ['2025-2026', '2026-2027'], 'l’année courante, vide, reste sélectionnable');
+    assert.deepEqual(anneesProposees(['2026-2027', '2024-2025'], '2026-2027'), ['2024-2025', '2026-2027']);
+    assert.deepEqual(anneesProposees(['2025-2026'], null), ['2025-2026']);
+  });
+
+  it('restantEnAlerte : seulement un restant strictement négatif', () => {
+    assert.equal(restantEnAlerte(-1), true);
+    assert.equal(restantEnAlerte(0), false);
+    assert.equal(restantEnAlerte(500), false);
+  });
+});

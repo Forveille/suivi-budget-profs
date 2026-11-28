@@ -128,3 +128,13 @@ mg-table::part(restant-negatif) {
   margin: 0 0 var(--mg-b-size-16);
   padding-left: var(--mg-b-size-24);
 }
+
+/* Restant négatif de « Mon espace » : couleur d'alerte du design system. */
+.solde__alerte {
+  color: var(--mg-b-color-danger);
+  font-weight: bold;
+}
+
+.page > .aide {
+  margin-top: var(--mg-b-size-24);
+}
