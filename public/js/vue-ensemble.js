@@ -250,7 +250,7 @@ formulaire.addEventListener('form-submit', async () => {
   try {
     await envoyerFormulaire('PUT', `/api/depenses/${depense._id}`, donnees);
   } catch (erreur) {
-    cible = prise;
+    if (!cible) cible = prise;
     messageDans(zone, erreur.message);
     return;
   }
@@ -281,7 +281,7 @@ par('confirmer-suppression').addEventListener('click', async () => {
   try {
     await appel('DELETE', `/api/depenses/${depense._id}`);
   } catch (erreur) {
-    cible = prise;
+    if (!cible) cible = prise;
     messageDans(par('messages-suppression'), erreur.message);
     return;
   }

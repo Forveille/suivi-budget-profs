@@ -506,3 +506,12 @@ describe('désignation d’une dépense pour les lecteurs d’écran (public/js/
     }
   });
 });
+
+describe('écran de vue d’ensemble : restauration de la cible (public/js/vue-ensemble.js)', () => {
+  it('la cible n’est restaurée après un échec que si la place est libre, aux deux endroits', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+    const restaurations = [...script.matchAll(/^\s*(.*)cible = prise;/gm)];
+    assert.equal(restaurations.length, 2, 'modification et suppression');
+    for (const [, avant] of restaurations) assert.equal(avant.trim(), 'if (!cible)', 'restauration conditionnelle');
+  });
+});
