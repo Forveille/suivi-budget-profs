@@ -1,6 +1,6 @@
 import { appel, envoyerFormulaire } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { champsModifies, decrireDotation, designerDepense, horsAnneeCourante, reportPeutChanger } from './calculs.js';
+import { saisieEnEuros, champsModifies, decrireDotation, designerDepense, horsAnneeCourante, reportPeutChanger } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('vue-ensemble', moi);
@@ -208,7 +208,7 @@ function demanderModification(ligne, depense) {
   selecteurModifProfesseur.value = ligne.professeurId;
   champDate.value = depense.date;
   champLibelle.value = depense.libelle;
-  champMontant.value = (depense.montant / 100).toFixed(2);
+  champMontant.value = saisieEnEuros(depense.montant);
   champJustificatif.reset();
   ouvrir(modalModification);
 }

@@ -10,6 +10,9 @@ const MESSAGE_JUSTIFICATIF_INTROUVABLE = 'Ce justificatif n’existe pas.';
 /**
  * Vue d'une dépense pour son propriétaire : ni le chemin disque du justificatif,
  * ni l'identifiant du professeur, qui n'apprendraient rien à qui a le droit de lire.
+ * Cette vue est volontairement dupliquée, comme celle de `synthese.js` (sans `professeurId`)
+ * et celle de `depenses.js` (la seule à exposer `professeurId` et `anneeScolaire`) : trois
+ * frontières indépendantes, pour qu'élargir l'une n'élargisse jamais l'espace professeur.
  */
 function vueDepense(depense) {
   return {

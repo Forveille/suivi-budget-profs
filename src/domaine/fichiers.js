@@ -36,7 +36,8 @@ export function verifierFichier({ nomOrigine, taille }) {
     throw erreurValidation('Taille de fichier invalide.', { champ: 'taille' });
   }
   if (taille > TAILLE_MAX_OCTETS) {
-    const mo = (taille / (1024 * 1024)).toFixed(2);
+    // Arrondi par excès : un fichier au-dessus de la limite ne doit jamais s'afficher « 10,00 Mo ».
+    const mo = (Math.ceil((taille * 100) / (1024 * 1024)) / 100).toFixed(2).replace('.', ',');
     throw erreurValidation(
       `Fichier trop volumineux (${mo} Mo) : la limite est de ${TAILLE_MAX_OCTETS / (1024 * 1024)} Mo.`,
       { champ: 'taille' },

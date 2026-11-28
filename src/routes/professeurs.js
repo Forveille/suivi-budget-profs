@@ -121,10 +121,10 @@ export async function routesProfesseurs(api, { obtenirDepots }) {
       if (estDuplicata(erreur)) throw erreurConflit('Cet identifiant est déjà pris.', { champ: 'identifiant' });
       throw erreur;
     }
-    return reponse.code(201).send({ identifiant: compte.identifiant, motDePasseInitial });
+    return reponse.code(201).header('Cache-Control', 'no-store').send({ identifiant: compte.identifiant, motDePasseInitial });
   });
 
-  api.post('/professeurs/:id/compte/mot-de-passe', async (requete) => {
+  api.post('/professeurs/:id/compte/mot-de-passe', async (requete, reponse) => {
     const { comptes, sessions } = obtenirDepots();
     const professeur = await professeurExistant(requete.params.id);
     const compte = await comptes.parProfesseurId(professeur._id);
@@ -139,6 +139,6 @@ export async function routesProfesseurs(api, { obtenirDepots }) {
       bloqueJusqua: null,
     });
     await sessions.supprimerParCompte(compte._id);
-    return { motDePasseInitial };
+    return reponse.header('Cache-Control', 'no-store').send({ motDePasseInitial });
   });
 }

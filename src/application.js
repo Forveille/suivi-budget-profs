@@ -68,7 +68,10 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
   // hook : elles doivent quand même sortir au format `{ message, details }`.
   const app = Fastify({
     logger: journalisation ? configurationJournal : false,
-    frameworkErrors: (erreur, requete, reponse) => reponse.code(400).send(REQUETE_INVALIDE),
+    frameworkErrors: (erreur, requete, reponse) => {
+      requete.log.warn({ err: erreur }, 'Erreur du cadre Fastify');
+      return reponse.code(400).send(REQUETE_INVALIDE);
+    },
   });
 
   app.decorate('definirBase', (nouvelleBase) => {

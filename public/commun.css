@@ -62,8 +62,20 @@ body {
   font-size: var(--mg-b-font-size-h3);
 }
 
-.acces mg-button {
+.acces mg-button,
+.lien-acces {
   align-self: flex-start;
+}
+
+/* Lien de navigation : une vraie ancre (clic du milieu, nouvel onglet), mise en valeur sans imiter un bouton. */
+.lien-acces {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+.lien-acces:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .section {

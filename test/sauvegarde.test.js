@@ -111,6 +111,26 @@ describe('sauvegarde et restitution', () => {
     assert.ok(question.includes('déplacé'), 'La confirmation doit dire que l’ancien dossier est déplacé, pas détruit.');
   });
 
+  it('une restitution dont mongorestore échoue laisse le dossier des documents intact', async () => {
+    const documents = path.join(dossierTemporaire, 'documents-archive-corrompue');
+    const archive = path.join(dossierTemporaire, 'archive-corrompue');
+    await mkdir(documents, { recursive: true });
+    await writeFile(path.join(documents, 'precieux.txt'), 'à ne pas perdre');
+    await mkdir(path.join(archive, 'documents'), { recursive: true });
+    await writeFile(path.join(archive, 'documents', 'autre.txt'), 'x');
+    await writeFile(path.join(archive, 'base.archive'), 'ceci n’est pas une archive mongodump');
+    await assert.rejects(
+      restituer({
+        racineProjet: RACINE_PROJET, nomBase: NOM_BASE_TEST, dossierDocuments: documents, archive, confirmer: async () => true,
+      }),
+      /mongorestore a échoué/,
+    );
+    assert.deepEqual(await readdir(documents), ['precieux.txt'], 'Le dossier des documents ne doit pas avoir bougé.');
+    assert.equal(await readFile(path.join(documents, 'precieux.txt'), 'utf8'), 'à ne pas perdre');
+    const voisins = (await readdir(dossierTemporaire)).filter((nom) => nom.startsWith('documents-archive-corrompue-remplaces-'));
+    assert.deepEqual(voisins, [], 'Aucun dossier « remplacés » ne doit avoir été créé.');
+  });
+
   it('la restitution refuse une archive inexistante avec un message clair', async () => {
     const documents = path.join(dossierTemporaire, 'documents-intact');
     await mkdir(documents, { recursive: true });

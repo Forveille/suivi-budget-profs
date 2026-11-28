@@ -43,7 +43,7 @@ test('verifierFichier refuse un fichier sans extension', () => {
 test('verifierFichier refuse au-delà de 10 Mo', () => {
   const erreur = erreurDe(() => verifierFichier({ nomOrigine: 'a.pdf', typeMime: 'application/pdf', taille: TAILLE_MAX_OCTETS + 1 }));
   assert.equal(erreur.statut, 400);
-  assert.match(erreur.message, /10[.,]0\d* Mo/);
+  assert.match(erreur.message, /\(10,01 Mo\) : la limite est de 10 Mo/, 'la taille arrondie par excès doit dépasser la limite affichée');
   assert.ok(JSON.stringify(erreur.details).includes('taille'));
 });
 

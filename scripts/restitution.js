@@ -46,7 +46,12 @@ export async function restituer({
   const avaitDesDocuments = await existe(documents);
   if (avaitDesDocuments) await rename(documents, dossierRemplace);
   await mkdir(path.dirname(documents), { recursive: true });
-  await cp(documentsSauvegardes, documents, { recursive: true });
+  try {
+    await cp(documentsSauvegardes, documents, { recursive: true });
+  } catch (erreur) {
+    const ou = avaitDesDocuments ? ` Vos anciens justificatifs ne sont pas perdus : ils sont dans « ${dossierRemplace} ».` : '';
+    throw new Error(`la copie des documents a échoué (${erreur.message}).${ou}`);
+  }
   return { dossierRemplace: avaitDesDocuments ? dossierRemplace : null };
 }
 

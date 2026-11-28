@@ -11,7 +11,7 @@ Chaque professeur peut se connecter pour consulter son propre solde, en lecture 
 
 ## Prérequis
 
-- **Node 22** (`node -v` doit afficher `v22.…`).
+- **Node 22 ou plus** (`node -v` doit afficher `v22.…` ou plus ; `package.json` l'exige).
 - **Docker Desktop, lancé** : il héberge la base de données MongoDB.
 - Une connexion Internet : les écrans chargent leurs styles depuis un CDN (jsdelivr).
 
@@ -28,8 +28,9 @@ npm start                # démarre l'application
 
 Puis ouvrez <http://localhost:3000>.
 
-Dans `.env`, remplacez la valeur de `SECRET_COOKIE` par une longue chaîne aléatoire.
-Sans elle, un secret temporaire est tiré au sort à chaque démarrage et tout le monde est déconnecté à chaque redémarrage.
+Dans `.env`, remplacez la valeur de `SECRET_COOKIE` par une longue chaîne aléatoire, **et gardez-la** : définissez-la bien dans `.env`.
+Sans elle, l'application tire un secret temporaire au sort à chaque démarrage (une ligne l'indique dans le journal) : **tout le monde est alors déconnecté à chaque redémarrage**, vous compris.
+Si l'outil vous « oublie » sans arrêt, c'est presque toujours cela.
 
 Pour arrêter : `Ctrl+C` dans le terminal de `npm start`. La base, elle, continue de tourner (`docker compose stop` pour l'arrêter).
 
@@ -61,6 +62,21 @@ Dans **Administration** :
 4. À sa première connexion, le professeur est obligé de choisir son propre mot de passe.
 
 Si le mot de passe est perdu : bouton **Réinitialiser le mot de passe** sur la ligne du professeur, qui en affiche un nouveau (une seule fois, lui aussi).
+
+## Si le gestionnaire a perdu son mot de passe
+
+Un professeur qui a perdu son mot de passe se règle dans **Administration** ; pour le compte du gestionnaire lui-même, il n'y a pas d'écran (personne d'autre ne peut le réinitialiser).
+Après cinq erreurs de mot de passe, un compte est bloqué quinze minutes ; le compteur repart de zéro à ce moment-là, donc une faute de frappe ultérieure ne bloque pas à nouveau.
+
+Pour reprendre la main : arrêtez l'application (`Ctrl+C`), puis, dans le dossier de l'application :
+
+```bash
+docker compose exec mongo mongosh suivi-budget-profs --eval 'db.comptes.deleteOne({role:"administrateur"})'
+```
+
+(remplacez `suivi-budget-profs` par la valeur de `MONGO_BASE` si vous l'avez changée). Relancez `npm start` : l'écran **Première configuration** se rouvre.
+Recréez le compte gestionnaire et **saisissez de nouveau l'année scolaire courante** (elle remplace l'ancienne valeur) ; professeurs, comptes des professeurs, dotations, dépenses et documents ne sont pas touchés.
+Les anciennes sessions du gestionnaire cessent de fonctionner. Ce qui précède a été vérifié en lisant le code (`POST /api/amorcage` n'est refusé que tant qu'un administrateur existe ; l'année est écrite par un `upsert`) ; la commande `mongosh` elle-même n'a pas été lancée sur une base réelle.
 
 ## Où sont les documents
 
@@ -103,6 +119,10 @@ npm run restitution ../sauvegardes-suivi-budget/2026-11-28_14-05-09
 
 La base actuelle, elle, est bien remplacée : tout ce qui y a été saisi depuis la sauvegarde est perdu. Les justificatifs, eux, ne sont pas détruits : retrouvez-les dans le dossier `documents-remplaces-…`. Arrêtez l'application (`Ctrl+C`) avant de restituer.
 
+**Une archive ne se restitue que dans une base du même nom** que celle qui l'a produite : la commande ne restaure que les données de la base nommée par `MONGO_BASE` (`--nsInclude`).
+Si le nom a changé entre la sauvegarde et la restitution, `mongorestore` se termine sans erreur **en n'ayant rien restauré**, et le script annoncerait malgré tout « Restitution terminée » alors que la base est restée telle quelle.
+Avant de restituer, vérifiez donc que `MONGO_BASE` est la base d'où vient la sauvegarde ; après, ouvrez l'application et vérifiez que les données attendues sont là.
+
 Une restitution complète est vérifiée par un test (`test/sauvegarde.test.js`) sur une base de test (`suivi-budget-profs-test`)
 et un dossier temporaire : professeurs, comptes, dotations, dépenses et fichiers sont retrouvés à l'identique.
 Ce test ne touche ni la vraie base ni le vrai dossier `documents/`.
@@ -124,6 +144,14 @@ npm test
 ```
 
 La base doit être démarrée. Les tests n'utilisent que la base `suivi-budget-profs-test` (le nom d'une base de test doit se terminer par `-test`, sinon ils refusent de tourner).
+Pour utiliser une autre base de test, définissez `MONGO_BASE_TEST` (voir `.env.example`) : son nom doit lui aussi se terminer par `-test`.
+
+### Ce que les tests ne couvrent pas
+
+Les comportements asynchrones du front (champ vidé avant l'attente de la réponse, réponse tardive ignorée, protection contre le double envoi,
+noms accessibles des contrôles, absence totale d'écriture dans l'espace professeur) sont vérifiés **par relecture et par un passage manuel dans Chrome sans interface**,
+et **non par un test qui s'exécute** : le projet n'a pas d'étape de build ni de lanceur de tests de DOM. Seule la logique pure (`public/js/calculs.js`) et le serveur sont testés automatiquement.
+Une régression sur ces points ne serait donc pas signalée par `npm test`.
 
 ## Pour ouvrir l'outil aux professeurs
 

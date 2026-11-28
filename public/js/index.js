@@ -7,9 +7,6 @@ if (moi.role === 'professeur') {
 } else {
   afficherNavigation('index', moi);
 
-  for (const bouton of document.querySelectorAll('[data-page]')) {
-    bouton.addEventListener('click', () => location.assign(bouton.dataset.page));
-  }
   document.getElementById('acces').hidden = false;
 
   try {

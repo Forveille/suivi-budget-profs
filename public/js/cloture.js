@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { construireChoix, dotationTotale, nommerProfesseurs, versCentimes } from './calculs.js';
+import { saisieEnEuros, construireChoix, dotationTotale, nommerProfesseurs, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('cloture', moi);
@@ -78,7 +78,7 @@ function ligneProfesseur(ligne, phrases) {
     min: '0',
     required: '',
   });
-  montant.value = (ligne.montantPropose / 100).toFixed(2);
+  montant.value = saisieEnEuros(ligne.montantPropose);
   const report = creer('mg-input-checkbox', {
     identifier: `report-${ligne.professeurId}`,
     label: `Report du restant de ${nom}`,

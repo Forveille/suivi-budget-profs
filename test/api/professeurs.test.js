@@ -101,6 +101,7 @@ describe('routes professeurs et comptes', () => {
     const { _id } = await creerProfesseur();
     const reponse = await appeler('POST', `/api/professeurs/${_id}/compte`);
     assert.equal(reponse.statusCode, 201);
+    assert.equal(reponse.headers['cache-control'], 'no-store', 'le secret ne doit pas être mis en cache');
     const { identifiant, motDePasseInitial } = reponse.json();
     assert.equal(identifiant, 'lea.martin');
     assert.ok(motDePasseInitial.length >= LONGUEUR_MINIMALE_MOT_DE_PASSE);
@@ -162,6 +163,7 @@ describe('routes professeurs et comptes', () => {
     const { professeur, identifiant } = await creerProfesseurAvecCompte(db);
     const cookieProf = await connexion(app, identifiant);
     const reponse = await appeler('POST', `/api/professeurs/${professeur._id}/compte/mot-de-passe`);
+    assert.equal(reponse.headers['cache-control'], 'no-store', 'le secret ne doit pas être mis en cache');
     assert.equal(reponse.statusCode, 200);
     const { motDePasseInitial } = reponse.json();
     assert.ok(motDePasseInitial.length >= LONGUEUR_MINIMALE_MOT_DE_PASSE);
