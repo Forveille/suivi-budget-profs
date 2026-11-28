@@ -88,6 +88,29 @@ describe('sauvegarde et restitution', () => {
     assert.deepEqual((await readdir(documents)).sort(), ['a.txt', 'b.txt'], 'Un refus ne doit rien toucher.');
   });
 
+  it('la restitution déplace les documents actuels dans un dossier voisin au lieu de les détruire', async () => {
+    const documents = path.join(dossierTemporaire, 'documents-remplaces');
+    const sauvegardes = path.join(dossierTemporaire, 'sauvegardes-remplaces');
+    await mkdir(documents, { recursive: true });
+    await writeFile(path.join(documents, 'ancien.txt'), 'dans la sauvegarde');
+    const { dossier } = await sauvegarder({
+      racineProjet: RACINE_PROJET, nomBase: NOM_BASE_TEST, dossierDocuments: documents, dossierSauvegardes: sauvegardes,
+    });
+    await writeFile(path.join(documents, 'recent.txt'), 'saisi après la sauvegarde');
+
+    let question = '';
+    const { dossierRemplace } = await restituer({
+      racineProjet: RACINE_PROJET, nomBase: NOM_BASE_TEST, dossierDocuments: documents, archive: dossier,
+      confirmer: async (texte) => { question = texte; return true; },
+    });
+
+    assert.deepEqual((await readdir(documents)).sort(), ['ancien.txt'], 'Le dossier actif doit être celui de la sauvegarde.');
+    assert.match(path.basename(dossierRemplace), /^documents-remplaces-remplaces-\d{8}-\d{6}$/, 'Le dossier voisin doit être horodaté.');
+    assert.equal(path.dirname(dossierRemplace), path.dirname(path.resolve(documents)), 'Le dossier remplacé doit être voisin.');
+    assert.equal(await readFile(path.join(dossierRemplace, 'recent.txt'), 'utf8'), 'saisi après la sauvegarde', 'Le justificatif récent doit être retrouvable.');
+    assert.ok(question.includes('déplacé'), 'La confirmation doit dire que l’ancien dossier est déplacé, pas détruit.');
+  });
+
   it('la restitution refuse une archive inexistante avec un message clair', async () => {
     const documents = path.join(dossierTemporaire, 'documents-intact');
     await mkdir(documents, { recursive: true });

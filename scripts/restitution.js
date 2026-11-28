@@ -1,21 +1,25 @@
 import { createReadStream } from 'node:fs';
-import { cp, mkdir, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { composer, exigerDocker, verifierDockerParDefaut } from './docker.js';
 import { NOM_ARCHIVE_BASE, NOM_DOSSIER_DOCUMENTS } from './sauvegarde.js';
 
+const deuxChiffres = (n) => String(n).padStart(2, '0');
+const horodatageCompact = (d) => `${d.getFullYear()}${deuxChiffres(d.getMonth() + 1)}${deuxChiffres(d.getDate())}-${deuxChiffres(d.getHours())}${deuxChiffres(d.getMinutes())}${deuxChiffres(d.getSeconds())}`;
+
 const existe = (chemin) => stat(chemin).then(() => true, () => false);
 
 /**
- * Restaure la base et les documents depuis une sauvegarde. Destructif : la base et le dossier
- * des documents actuels sont remplacés, après confirmation.
+ * Restaure la base et les documents depuis une sauvegarde, après confirmation. La base est remplacée ;
+ * le dossier des documents actuel n'est pas détruit : il est déplacé dans un dossier voisin horodaté.
+ * @returns {Promise<{ dossierRemplace: string | null }>} où est parti l'ancien dossier des documents
  * @param {{ racineProjet: string, nomBase: string, dossierDocuments: string, archive?: string,
  *   confirmer: (question: string) => Promise<boolean>, verifierDocker?: Function }} options
  */
 export async function restituer({
-  racineProjet, nomBase, dossierDocuments, archive, confirmer, verifierDocker = verifierDockerParDefaut,
+  racineProjet, nomBase, dossierDocuments, archive, confirmer, verifierDocker = verifierDockerParDefaut, maintenant = new Date(),
 }) {
   await exigerDocker(verifierDocker, { racineProjet });
   if (!archive) throw new Error('Indiquez le dossier de la sauvegarde à restituer : npm run restitution <dossier>');
@@ -28,8 +32,9 @@ export async function restituer({
   }
 
   const documents = path.resolve(racineProjet, dossierDocuments);
-  const question = `Cette opération REMPLACE la base « ${nomBase} » et le dossier « ${documents} » `
-    + `par le contenu de « ${dossierArchive} ». Ce qui s’y trouve actuellement sera perdu.`;
+  const dossierRemplace = `${documents}-remplaces-${horodatageCompact(maintenant)}`;
+  const question = `Cette opération REMPLACE la base « ${nomBase} » (son contenu actuel sera perdu) et le dossier « ${documents} » `
+    + `par le contenu de « ${dossierArchive} ». Le dossier des documents actuel ne sera pas détruit : il sera déplacé dans « ${dossierRemplace} ».`;
   if (!(await confirmer(question))) throw new Error('Restitution annulée : rien n’a été modifié.');
 
   const { code, erreurs } = await composer(
@@ -38,9 +43,11 @@ export async function restituer({
   );
   if (code !== 0) throw new Error(`mongorestore a échoué : ${erreurs.trim()}`);
 
-  await rm(documents, { recursive: true, force: true });
+  const avaitDesDocuments = await existe(documents);
+  if (avaitDesDocuments) await rename(documents, dossierRemplace);
   await mkdir(path.dirname(documents), { recursive: true });
   await cp(documentsSauvegardes, documents, { recursive: true });
+  return { dossierRemplace: avaitDesDocuments ? dossierRemplace : null };
 }
 
 /** Pose la question dans le terminal ; seule la réponse « oui » compte. */
@@ -58,7 +65,7 @@ async function principal() {
   await import('dotenv/config');
   const racineProjet = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   try {
-    await restituer({
+    const { dossierRemplace } = await restituer({
       racineProjet,
       nomBase: process.env.MONGO_BASE ?? 'suivi-budget-profs',
       dossierDocuments: process.env.DOCUMENTS_DIR ?? './documents',
@@ -66,6 +73,7 @@ async function principal() {
       confirmer: confirmerAuTerminal,
     });
     console.log('Restitution terminée : la base et les documents sont ceux de la sauvegarde.');
+    if (dossierRemplace) console.log(`Les anciens documents n’ont pas été détruits : ils sont dans « ${dossierRemplace} ».`);
   } catch (erreur) {
     console.error(`Restitution impossible : ${erreur.message}`);
     process.exitCode = 1;

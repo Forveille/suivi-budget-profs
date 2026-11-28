@@ -17,10 +17,10 @@ Chaque professeur peut se connecter pour consulter son propre solde, en lecture 
 
 ## Démarrage
 
-Dans le dossier de l'application :
+Dans le dossier de l'application, dans PowerShell (sous Git Bash, remplacez `Copy-Item` par `cp`) :
 
-```bash
-cp .env.example .env     # une seule fois ; puis changez SECRET_COOKIE (voir ci-dessous)
+```powershell
+Copy-Item .env.example .env   # une seule fois ; puis changez SECRET_COOKIE (voir ci-dessous)
 docker compose up -d     # démarre la base de données
 npm install              # une seule fois
 npm start                # démarre l'application
@@ -82,11 +82,12 @@ npm run sauvegarde
 Docker Desktop doit être lancé et la base démarrée (`docker compose up -d`).
 La commande écrit un dossier daté, par exemple `2026-11-28_14-05-09`, dans `SAUVEGARDE_DIR`
 (par défaut `../sauvegardes-suivi-budget`, c'est-à-dire **à côté** du dossier de l'application, pas dedans).
-Il contient `base.archive` (la base) et `documents/` (copie des justificatifs). L'application peut continuer de tourner pendant la sauvegarde.
+Il contient `base.archive` (la base) et `documents/` (copie des justificatifs).
+Sauvegardez de préférence quand personne n'est en train de saisir une dépense : le comportement d'une sauvegarde prise en pleine écriture n'a pas été vérifié.
 
 **Une sauvegarde rangée sur la même machine disparaît avec elle** (disque mort, vol, effacement).
 Copiez régulièrement le dossier daté ailleurs : clé USB, OneDrive.
-Si l'outil ne vous sert qu'à la rentrée et à la clôture, sauvegardez au minimum après chaque séance de saisie importante et avant toute clôture d'année.
+Pensez à sauvegarder avant de clôturer une année scolaire.
 
 ## Restituer une sauvegarde
 
@@ -97,10 +98,10 @@ npm run restitution ../sauvegardes-suivi-budget/2026-11-28_14-05-09
 (en remplaçant par le dossier daté voulu). La commande :
 
 1. vérifie que Docker répond et que le dossier donné est bien une sauvegarde complète ;
-2. **vous demande confirmation** en nommant la base et le dossier de documents qui vont être **remplacés** : tapez `oui` pour continuer, tout le reste annule sans rien toucher ;
-3. restaure la base (`mongorestore --drop`) puis remplace le dossier des documents par celui de la sauvegarde.
+2. **vous demande confirmation** en nommant la base et le dossier de documents qui vont être **remplacés**, et le dossier où l'ancien sera déplacé : tapez `oui` pour continuer, tout le reste annule sans rien toucher ;
+3. restaure la base (`mongorestore --drop`), puis **déplace** le dossier `documents/` actuel dans un dossier voisin horodaté (par exemple `documents-remplaces-20261128-143000/`) et le remplace par celui de la sauvegarde. La commande indique à la fin où est parti l'ancien dossier.
 
-C'est une opération destructrice : tout ce qui a été saisi depuis la sauvegarde est perdu. Arrêtez l'application (`Ctrl+C`) avant de restituer.
+La base actuelle, elle, est bien remplacée : tout ce qui y a été saisi depuis la sauvegarde est perdu. Les justificatifs, eux, ne sont pas détruits : retrouvez-les dans le dossier `documents-remplaces-…`. Arrêtez l'application (`Ctrl+C`) avant de restituer.
 
 Une restitution complète est vérifiée par un test (`test/sauvegarde.test.js`) sur une base de test (`suivi-budget-profs-test`)
 et un dossier temporaire : professeurs, comptes, dotations, dépenses et fichiers sont retrouvés à l'identique.
