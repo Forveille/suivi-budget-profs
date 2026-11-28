@@ -701,3 +701,38 @@ describe('décisions de l’écran « Mon espace » (public/js/calculs.js)', asy
     assert.equal(restantEnAlerte(500), false);
   });
 });
+
+describe('dotations : report corrigeable et montant vidé (public/js/calculs.js)', async () => {
+  const { dotationChange, corpsDotation, saisieEnEuros } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const dotation = { montantInitial: 25000, reportActif: false };
+
+  it('dotationChange : un montant vidé n’exige pas de motif, un montant ou un report modifié si', () => {
+    assert.equal(dotationChange('', dotation, false), false, 'montant vidé : rien à motiver');
+    assert.equal(dotationChange('250,00', dotation, false), false);
+    assert.equal(dotationChange('250.01', dotation, false), true);
+    assert.equal(dotationChange('', dotation, true), true, 'report coché : changement même sans montant');
+    assert.equal(dotationChange('250.00', { montantInitial: 25000, reportActif: true }, false), true, 'report décoché');
+    assert.equal(dotationChange('abc', dotation, false), true, 'saisie illisible : compte comme un changement');
+  });
+
+  it('corpsDotation : null si rien ne change, montant conservé si vidé, report transmis', () => {
+    assert.equal(corpsDotation('250.00', dotation, false), null);
+    assert.equal(corpsDotation('', dotation, false), null, 'montant vidé sans autre changement : ligne ignorée');
+    assert.deepEqual(corpsDotation('', dotation, true), { montantInitial: 25000, reportActif: true }, 'montant vidé + report : on garde le montant');
+    assert.deepEqual(corpsDotation('300', dotation, false), { montantInitial: 30000, reportActif: false });
+    assert.deepEqual(corpsDotation('0', dotation, true), { montantInitial: 0, reportActif: true });
+    assert.deepEqual(corpsDotation('250', { montantInitial: 25000, reportActif: true }, false), { montantInitial: 25000, reportActif: false }, 'décocher une case erronée');
+  });
+
+  it('corpsDotation : sans dotation, une saisie vide ne crée rien et le report démarre à false', () => {
+    assert.equal(corpsDotation('', undefined, false), null);
+    assert.deepEqual(corpsDotation('120,50', undefined, false), { montantInitial: 12050, reportActif: false });
+  });
+
+  it('saisieEnEuros écrit des centimes entiers en euros, sans espace ni flottant', () => {
+    assert.equal(saisieEnEuros(0), '0.00');
+    assert.equal(saisieEnEuros(5), '0.05');
+    assert.equal(saisieEnEuros(123456789), '1234567.89');
+    assert.equal(saisieEnEuros(1250), '12.50');
+  });
+});

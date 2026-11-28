@@ -1,6 +1,6 @@
 import { appel } from './api.js';
-import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { montantChange, versCentimes } from './calculs.js';
+import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, exigerRole } from './commun.js';
+import { corpsDotation, dotationChange, saisieEnEuros } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -200,10 +200,12 @@ let selecteurAnnee = null;
 const formulaireDotations = par('formulaire-dotations');
 const tableDotations = par('table-dotations');
 
-/** Le motif n'est demandé que si le montant d'une dotation existante change. */
-function exigerMotifSiChange(montant, motif, dotation) {
-  const change = montantChange(montant.value, dotation.montantInitial);
-  if (change) {
+// mg-input-checkbox porte une liste d'options ; la nôtre n'en a qu'une.
+const lireCase = (champ) => champ.value?.[0]?.value === true;
+
+/** Le motif n'est demandé que si le montant ou le report d'une dotation existante change (un montant vidé n'en demande pas). */
+function exigerMotifSiChange(montant, report, motif, dotation) {
+  if (dotationChange(montant.value ?? '', dotation, lireCase(report))) {
     motif.removeAttribute('disabled');
     motif.setAttribute('required', '');
   } else {
@@ -230,19 +232,26 @@ function ligneDotation(professeur, dotation) {
     placeholder: dotation ? 'Motif, si le montant change' : 'Non demandé à la création',
     disabled: '',
   });
+  let report = null;
   if (dotation) {
-    montant.value = enEuros(dotation.montantInitial).replace(/\s/g, '').replace(',', '.');
-    montant.addEventListener('value-change', () => exigerMotifSiChange(montant, motif, dotation));
+    montant.value = saisieEnEuros(dotation.montantInitial);
+    report = creer('mg-input-checkbox', {
+      identifier: `report-${professeur._id}`,
+      label: `Report du restant de ${nomComplet}`,
+      'label-hide': '',
+    });
+    report.value = [{ title: `Reporter le restant de l’année précédente pour ${nomComplet}`, value: dotation.reportActif === true }];
+    montant.addEventListener('value-change', () => exigerMotifSiChange(montant, report, motif, dotation));
+    report.addEventListener('value-change', () => exigerMotifSiChange(montant, report, motif, dotation));
   }
 
-  let etatReport = 'Pas encore de dotation';
-  if (dotation) etatReport = dotation.reportActif ? 'Reporté de l’année précédente' : 'Non reporté';
-
   const ligne = creer('tr');
-  ligne.append(creer('td', {}, nomComplet), creer('td'), creer('td', {}, etatReport), creer('td'));
+  ligne.append(creer('td', {}, nomComplet), creer('td'), creer('td'), creer('td'));
   ligne.children[1].append(montant);
+  if (report) ligne.children[2].append(report);
+  else ligne.children[2].append(document.createTextNode('Pas encore de dotation'));
   ligne.children[3].append(motif);
-  return { ligne, professeur, dotation, montant, motif };
+  return { ligne, professeur, dotation, montant, report, motif };
 }
 
 async function chargerDotations() {
@@ -259,7 +268,7 @@ async function chargerDotations() {
   lignesDotations = actifs.map((professeur) => ligneDotation(professeur, parProfesseur.get(professeur._id)));
   tableDotations.replaceChildren(construireTable(
     `Dotations de l’année ${annee}`,
-    ['Professeur', 'Montant (€)', 'Report', 'Motif'],
+    ['Professeur', 'Montant (€)', 'Report du restant', 'Motif'],
     lignesDotations.map(({ ligne }) => ligne),
     'Aucun professeur actif : ajoutez-en un ci-dessus.',
   ));
@@ -270,11 +279,10 @@ formulaireDotations.addEventListener('form-submit', async () => {
   const annee = selecteurAnnee.value;
   let enregistrees = 0;
   try {
-    for (const { professeur, dotation, montant, motif } of lignesDotations) {
-      const centimes = versCentimes(montant.value);
-      if (centimes === null || (dotation && centimes === dotation.montantInitial)) continue;
-      // Le report se décide à la clôture : on renvoie l'état connu, sans le toucher. Pas de motif à la création.
-      const corps = { montantInitial: centimes, reportActif: dotation?.reportActif ?? false };
+    for (const { professeur, dotation, montant, report, motif } of lignesDotations) {
+      // Le report se décide à la clôture, mais une case cochée par erreur doit pouvoir se corriger ici (avec motif).
+      const corps = corpsDotation(montant.value ?? '', dotation, report ? lireCase(report) : false);
+      if (corps === null) continue;
       if (dotation) corps.motif = motif.value;
       await appel('PUT', `/api/dotations/${professeur._id}?annee=${encodeURIComponent(annee)}`, corps);
       enregistrees += 1;
@@ -289,7 +297,6 @@ formulaireDotations.addEventListener('form-submit', async () => {
   await chargerDotations();
 });
 
-par('vers-cloture').addEventListener('click', () => location.assign('cloture.html'));
 
 // ---------------------------------------------------------------- Démarrage
 

@@ -20,6 +20,45 @@ export function versCentimes(saisie) {
   return ZERO_EN_EUROS.test(texte) ? 0 : enCentimes(texte);
 }
 
+/** Centimes → valeur d'un champ de saisie en euros (« 1250.5 » → jamais de flottant : calcul sur les entiers). */
+export function saisieEnEuros(centimes) {
+  return enEuros(centimes).replace(/\s/g, '').replace(',', '.');
+}
+
+/**
+ * Une dotation existante change-t-elle (montant et/ou report) ? Un montant vidé ne compte pas :
+ * il signifie « ne pas toucher au montant », et ne doit donc pas exiger de motif. Une saisie
+ * illisible compte comme un changement de montant.
+ * @param {string} saisie montant saisi, en euros
+ * @param {{ montantInitial: number, reportActif: boolean }} dotation
+ * @param {boolean} reportSaisi état de la case de report
+ */
+export function dotationChange(saisie, dotation, reportSaisi) {
+  if (reportSaisi !== dotation.reportActif) return true;
+  try {
+    const centimes = versCentimes(saisie);
+    return centimes !== null && centimes !== dotation.montantInitial;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Corps du PUT /api/dotations à envoyer pour une ligne, ou `null` si rien n'est à enregistrer.
+ * Sans dotation existante, une saisie vide ne crée rien et le report démarre à `false`.
+ * Lève une `Error` pour un montant illisible.
+ * @param {string} saisie
+ * @param {{ montantInitial: number, reportActif: boolean } | undefined} dotation
+ * @param {boolean} reportSaisi
+ */
+export function corpsDotation(saisie, dotation, reportSaisi) {
+  const centimes = versCentimes(saisie);
+  if (!dotation) return centimes === null ? null : { montantInitial: centimes, reportActif: false };
+  const montantInitial = centimes ?? dotation.montantInitial;
+  if (montantInitial === dotation.montantInitial && reportSaisi === dotation.reportActif) return null;
+  return { montantInitial, reportActif: reportSaisi };
+}
+
 /** Le montant saisi diffère-t-il du montant enregistré ? Une saisie illisible compte comme un changement. */
 export function montantChange(saisie, montantInitial) {
   try {
