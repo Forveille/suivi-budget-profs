@@ -112,3 +112,14 @@ body {
 .saisie {
   max-width: 64rem;
 }
+
+.choix-annee {
+  max-width: 32rem;
+  margin-bottom: var(--mg-b-size-24);
+}
+
+/* Restant négatif : la couleur d'alerte du design system, atteinte par le part posé sur la cellule. */
+mg-table::part(restant-negatif) {
+  color: var(--mg-b-color-danger);
+  font-weight: bold;
+}

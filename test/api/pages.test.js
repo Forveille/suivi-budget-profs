@@ -377,3 +377,108 @@ describe('décisions de l’écran de saisie (public/js/calculs.js)', async () =
     assert.equal(depasseLeRestant(12.5, 1000), true, 'nombre produit par mg-input-numeric');
   });
 });
+
+describe('écran de vue d’ensemble (public/vue-ensemble.html)', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET /vue-ensemble.html est servie avec son script, et le menu y mène déjà', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/vue-ensemble.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/vue-ensemble\.js"/);
+    const script = await app.inject({ method: 'GET', url: '/js/vue-ensemble.js' });
+    assert.equal(script.statusCode, 200);
+    assert.match(script.headers['content-type'], /javascript/);
+  });
+
+  it('pas de <form> natif, mg-form en label-on-top, deux fenêtres modales (modifier, supprimer)', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'vue-ensemble.html'), 'utf8');
+    assert.doesNotMatch(source, /<form[\s>]/i);
+    for (const [balise] of source.matchAll(/<mg-form\b[^>]*>/g)) assert.match(balise, /\slabel-on-top[\s>]/);
+    assert.equal(source.match(/<mg-modal\b/g)?.length, 2);
+    assert.match(source, /conservé sur le serveur/, 'la suppression rassure : le justificatif est conservé');
+  });
+});
+
+describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensemble.js)', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+
+  it('le justificatif est un vrai lien vers l’API, jamais un bouton qui navigue', () => {
+    assert.ok(script.includes("creer('a', { href: `/api/depenses/${depense._id}/document` }"));
+    assert.ok(!script.includes('location.assign'));
+    assert.match(script, /aucun justificatif/);
+  });
+
+  it('chaque bouton d’une dépense porte son libellé dans son nom accessible', () => {
+    assert.ok(script.includes("creer('span', { class: 'mg-u-visually-hidden' }"));
+  });
+
+  it('toute écriture est suivie d’un rechargement de la synthèse, sans calcul de total côté client', () => {
+    assert.match(script, /api\/synthese\?annee=/);
+    assert.ok((script.match(/await terminerEcriture\(/g) ?? []).length >= 2, 'modification et suppression passent toutes deux par terminerEcriture');
+    const debut = script.indexOf('async function terminerEcriture');
+    assert.ok(script.slice(debut, script.indexOf('// ----', debut)).includes('await charger()'), 'terminerEcriture relit la synthèse');
+    assert.doesNotMatch(script, /\.reduce\(/, 'aucun total recalculé côté client');
+  });
+
+  it('le restant négatif passe par un part (la table est dans le shadow DOM de mg-table), avec le token d’alerte', () => {
+    assert.ok(script.includes("part: 'restant-negatif'"));
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8'), /mg-table::part\(restant-negatif\)\s*\{[^}]*var\(--mg-b-color-danger\)/);
+  });
+
+  it('chaque mg-details porte ses deux titres obligatoires, et le sélecteur d’année ignore les valeurs nulles', () => {
+    assert.ok(script.includes("'toggle-opened'") && script.includes("'toggle-closed'"));
+    assert.ok(script.includes('if (evenement.detail) recharger();'));
+  });
+
+  it('l’état affiché est vidé avant la requête (jamais de synthèse périmée)', () => {
+    const debut = script.indexOf('async function charger()');
+    const avantRequete = script.slice(debut, script.indexOf("await appel('GET'", debut));
+    assert.ok(avantRequete.includes('synthese = null;'));
+    assert.ok(avantRequete.includes('++numeroChargement'));
+  });
+});
+
+describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', async () => {
+  const { champsModifies, horsAnneeCourante, reportPeutChanger } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const depense = { professeurId: 'p1', anneeScolaire: '2026-2027', date: '2026-09-04', libelle: 'Ramette', montant: 1250 };
+
+  it('horsAnneeCourante : vrai dès que l’année affichée n’est pas la courante, faux si on ne connaît pas la courante', () => {
+    assert.equal(horsAnneeCourante('2025-2026', '2026-2027'), true);
+    assert.equal(horsAnneeCourante('2026-2027', '2026-2027'), false);
+    assert.equal(horsAnneeCourante('2025-2026', null), false);
+    assert.equal(horsAnneeCourante('2025-2026', undefined), false);
+  });
+
+  it('reportPeutChanger : l’année d’origine OU l’année cible hors courante suffit', () => {
+    assert.equal(reportPeutChanger('2026-2027', '2026-2027', '2026-2027'), false);
+    assert.equal(reportPeutChanger('2026-2027', '2025-2026', '2025-2026'), true);
+    assert.equal(reportPeutChanger('2026-2027', '2026-2027', '2025-2026'), true, 'on déplace une dépense vers le passé');
+    assert.equal(reportPeutChanger('2026-2027', '2025-2026', '2026-2027'), true, 'on la rapatrie depuis le passé');
+  });
+
+  it('champsModifies : rien si rien ne change, et un montant écrit autrement n’est pas un changement', () => {
+    const inchange = { ...depense, montant: '12,50' };
+    assert.deepEqual(champsModifies(depense, inchange), {});
+    assert.deepEqual(champsModifies(depense, { ...depense, montant: '12.5', libelle: '  Ramette  ' }), {});
+  });
+
+  it('champsModifies : ne rend que les champs réellement modifiés, le montant en centimes', () => {
+    assert.deepEqual(champsModifies(depense, { ...depense, montant: '15' }), { montant: 1500 });
+    assert.deepEqual(champsModifies(depense, { ...depense, montant: '12,50', anneeScolaire: '2025-2026' }), { anneeScolaire: '2025-2026' });
+    assert.deepEqual(
+      champsModifies(depense, { professeurId: 'p2', anneeScolaire: '2026-2027', date: '2026-10-01', libelle: 'Cahiers', montant: '12,50' }),
+      { professeurId: 'p2', date: '2026-10-01', libelle: 'Cahiers' },
+    );
+  });
+
+  it('champsModifies refuse un montant vide ou illisible plutôt que de l’ignorer', () => {
+    assert.throws(() => champsModifies(depense, { ...depense, montant: '' }), /montant/i);
+    assert.throws(() => champsModifies(depense, { ...depense, montant: 'abc' }), Error);
+  });
+});

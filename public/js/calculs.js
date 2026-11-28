@@ -57,3 +57,34 @@ export function depasseLeRestant(saisie, restant) {
     return false;
   }
 }
+
+// ---------------------------------------------------------------- Écran de vue d'ensemble
+
+/** L'année n'est pas la courante : corriger là, c'est corriger le passé. Sans année courante connue, rien à signaler. */
+export function horsAnneeCourante(annee, anneeCourante) {
+  return Boolean(anneeCourante) && annee !== anneeCourante;
+}
+
+/** Une écriture sur une autre année que la courante (d'origine ou de destination) recalcule les reports suivants. */
+export function reportPeutChanger(anneeCourante, ...annees) {
+  return annees.some((annee) => horsAnneeCourante(annee, anneeCourante));
+}
+
+/**
+ * Compare la saisie du formulaire de modification à la dépense enregistrée : le `PUT` est partiel,
+ * on n'envoie que ce qui change. La saisie porte le montant en euros ; le résultat, en centimes.
+ * @param {{ professeurId: string, anneeScolaire: string, date: string, libelle: string, montant: number }} enregistree
+ * @param {{ professeurId: string, anneeScolaire: string, date: string, libelle: string, montant: string | number }} saisie
+ */
+export function champsModifies(enregistree, saisie) {
+  const centimes = versCentimes(saisie.montant);
+  if (centimes === null) throw new Error('Le montant est obligatoire.');
+  const modifications = {};
+  for (const champ of ['professeurId', 'anneeScolaire', 'date']) {
+    if (saisie[champ] !== enregistree[champ]) modifications[champ] = saisie[champ];
+  }
+  const libelle = String(saisie.libelle ?? '').trim();
+  if (libelle !== enregistree.libelle) modifications.libelle = libelle;
+  if (centimes !== enregistree.montant) modifications.montant = centimes;
+  return modifications;
+}
