@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Connexion – Suivi du budget des professeurs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
+  <link rel="stylesheet" href="commun.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.esm.js"></script>
+</head>
+<body>
+  <mg-app-header>
+    <span slot="header-title">Suivi du budget des professeurs</span>
+  </mg-app-header>
+  <main class="page page--etroite" id="contenu">
+    <h1>Connexion</h1>
+    <div class="messages" id="messages" role="alert"></div>
+    <mg-form label-on-top id="formulaire" identifier="formulaire-connexion">
+      <mg-input-text identifier="identifiant" label="Identifiant" required autocomplete="username"></mg-input-text>
+      <mg-input-password identifier="mot-de-passe" label="Mot de passe" required autocomplete="current-password"></mg-input-password>
+      <mg-button slot="actions" type="submit">Se connecter</mg-button>
+    </mg-form>
+  </main>
+  <script type="module" src="js/connexion.js"></script>
+</body>
+</html>

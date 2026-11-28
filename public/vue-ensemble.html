@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Vue d’ensemble – Suivi du budget des professeurs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
+  <link rel="stylesheet" href="commun.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.esm.js"></script>
+</head>
+<body>
+  <mg-app-header>
+    <span slot="header-title">Suivi du budget des professeurs</span>
+    <div slot="header-right" class="identite" id="identite"></div>
+  </mg-app-header>
+  <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
+  <main class="page" id="contenu">
+    <h1>Vue d’ensemble</h1>
+    <div class="messages" id="messages" role="alert"></div>
+    <div class="messages" id="bandeau-annee"></div>
+    <div id="zone-annee" class="choix-annee"></div>
+    <div id="synthese" aria-live="polite"></div>
+  </main>
+
+  <mg-modal id="modal-modification" modal-title="Modifier la dépense">
+    <p id="modification-pour"></p>
+    <div class="messages" id="messages-modification" role="alert"></div>
+    <mg-form label-on-top id="formulaire-modification" identifier="formulaire-modification" class="saisie">
+      <div id="zone-modif-annee"></div>
+      <div id="zone-modif-professeur"></div>
+      <mg-input-date identifier="modif-date" label="Date de la facture" required></mg-input-date>
+      <mg-input-text identifier="modif-libelle" label="Libellé" required></mg-input-text>
+      <mg-input-numeric identifier="modif-montant" label="Montant (en euros)" required type="decimal" decimal-length="2" min="0.01"></mg-input-numeric>
+      <mg-input-file identifier="modif-justificatif" label="Remplacer le justificatif (facultatif)" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" max-size="10485760" help-text="Laissez vide pour garder le justificatif actuel. Formats acceptés : pdf, jpg, jpeg, png, docx, xlsx. Taille maximale : 10 Mo."></mg-input-file>
+      <mg-button slot="actions" variant="flat" id="annuler-modification" type="button">Annuler</mg-button>
+      <mg-button slot="actions" variant="primary" type="submit">Enregistrer les modifications</mg-button>
+    </mg-form>
+  </mg-modal>
+
+  <mg-modal id="modal-suppression" modal-title="Supprimer cette dépense ?" dialog-role="alertdialog">
+    <p id="suppression-texte"></p>
+    <p>Le justificatif éventuel n’est pas effacé : il est conservé sur le serveur, dans le dossier des documents supprimés de l’année.</p>
+    <div class="messages" id="messages-suppression" role="alert"></div>
+    <mg-button slot="actions" variant="flat" id="annuler-suppression">Annuler</mg-button>
+    <mg-button slot="actions" variant="danger" id="confirmer-suppression">Supprimer la dépense</mg-button>
+  </mg-modal>
+
+  <script type="module" src="js/vue-ensemble.js"></script>
+</body>
+</html>

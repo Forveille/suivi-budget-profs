@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Mot de passe – Suivi du budget des professeurs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
+  <link rel="stylesheet" href="commun.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.esm.js"></script>
+</head>
+<body>
+  <mg-app-header>
+    <span slot="header-title">Suivi du budget des professeurs</span>
+    <div slot="header-right" class="identite" id="identite"></div>
+  </mg-app-header>
+  <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
+  <main class="page page--etroite" id="contenu">
+    <h1>Changer de mot de passe</h1>
+    <div class="messages" id="messages" role="alert"></div>
+    <mg-form label-on-top id="formulaire" identifier="formulaire-mot-de-passe">
+      <mg-input-password identifier="actuel" label="Mot de passe actuel" required autocomplete="current-password"></mg-input-password>
+      <mg-input-password identifier="nouveau" label="Nouveau mot de passe" help-text="Douze caractères au minimum." required autocomplete="new-password"></mg-input-password>
+      <mg-input-password identifier="confirmation" label="Confirmation du nouveau mot de passe" required autocomplete="new-password"></mg-input-password>
+      <mg-button slot="actions" type="submit">Enregistrer le nouveau mot de passe</mg-button>
+    </mg-form>
+  </main>
+  <script type="module" src="js/mot-de-passe.js"></script>
+</body>
+</html>

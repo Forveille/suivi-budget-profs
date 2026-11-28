@@ -1,0 +1,152 @@
+/* Mise en page seulement : couleurs, espacements et typographie viennent des tokens --mg-b-*.
+   Attention : @mgdis/styles fixe le rem à 10 px, donc 10rem = 100 px. */
+body {
+  margin: 0;
+  background: var(--mg-b-color-neutral-10);
+  color: var(--mg-b-color-dark);
+}
+
+.identite {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-b-size-16);
+}
+
+.navigation {
+  padding: var(--mg-b-size-8) var(--mg-b-size-24);
+  background: var(--mg-b-color-light);
+}
+
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 112rem;
+  margin: 0 auto;
+  padding: var(--mg-b-size-24);
+}
+
+.page--etroite {
+  max-width: 48rem;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-b-size-8);
+  margin-bottom: var(--mg-b-size-16);
+}
+
+.messages:empty {
+  margin-bottom: 0;
+}
+
+.accueil-acces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr));
+  gap: var(--mg-b-size-16);
+  margin-top: var(--mg-b-size-24);
+}
+
+.acces {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-b-size-8);
+  padding: var(--mg-b-size-16);
+}
+
+.acces > * {
+  margin: 0;
+}
+
+.acces h2 {
+  font-size: var(--mg-b-font-size-h3);
+}
+
+.acces mg-button,
+.lien-acces {
+  align-self: flex-start;
+}
+
+/* Lien de navigation : une vraie ancre (clic du milieu, nouvel onglet), mise en valeur sans imiter un bouton. */
+.lien-acces {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+.lien-acces:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.section {
+  margin-top: var(--mg-b-size-32);
+}
+
+.section > h2 {
+  margin-bottom: var(--mg-b-size-16);
+}
+
+.ajout {
+  margin-top: var(--mg-b-size-16);
+}
+
+.aide {
+  color: var(--mg-b-color-neutral-70);
+}
+
+.actions-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-b-size-8);
+}
+
+.secret {
+  font-size: var(--mg-b-font-size-h3);
+  user-select: all;
+}
+
+.solde {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-b-size-8);
+  margin: var(--mg-b-size-16) 0;
+  padding: var(--mg-b-size-16);
+}
+
+.solde > * {
+  margin: 0;
+}
+
+.solde__restant {
+  font-size: var(--mg-b-font-size-h3);
+}
+
+.saisie {
+  max-width: 64rem;
+}
+
+.choix-annee {
+  max-width: 32rem;
+  margin-bottom: var(--mg-b-size-24);
+}
+
+/* Restant négatif : la couleur d'alerte du design system, atteinte par le part posé sur la cellule. */
+mg-table::part(restant-negatif) {
+  color: var(--mg-b-color-danger);
+  font-weight: bold;
+}
+
+.totaux {
+  margin: 0 0 var(--mg-b-size-16);
+  padding-left: var(--mg-b-size-24);
+}
+
+/* Restant négatif de « Mon espace » : couleur d'alerte du design system. */
+.solde__alerte {
+  color: var(--mg-b-color-danger);
+  font-weight: bold;
+}
+
+.page > .aide {
+  margin-top: var(--mg-b-size-24);
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Saisir une dépense – Suivi du budget des professeurs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
+  <link rel="stylesheet" href="commun.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.esm.js"></script>
+</head>
+<body>
+  <mg-app-header>
+    <span slot="header-title">Suivi du budget des professeurs</span>
+    <div slot="header-right" class="identite" id="identite"></div>
+  </mg-app-header>
+  <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
+  <main class="page" id="contenu">
+    <h1>Saisir une dépense</h1>
+    <div class="messages" id="messages" role="alert"></div>
+
+    <mg-form label-on-top id="formulaire-depense" identifier="formulaire-depense" class="saisie">
+      <div id="zone-annee"></div>
+      <div id="zone-professeur"></div>
+      <div id="encart-solde" aria-live="polite"></div>
+      <mg-input-date identifier="date" label="Date de la facture" required help-text="Cette date est informative : elle n’influe pas sur l’année d’imputation, qui est celle choisie ci-dessus."></mg-input-date>
+      <mg-input-text identifier="libelle" label="Libellé" required></mg-input-text>
+      <mg-input-numeric identifier="montant" label="Montant (en euros)" required type="decimal" decimal-length="2" min="0.01" help-text="Montant de la facture, en euros."></mg-input-numeric>
+      <div id="avertissement-depassement" aria-live="polite"></div>
+      <mg-input-file identifier="justificatif" label="Justificatif (facultatif)" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" max-size="10485760" help-text="Formats acceptés : pdf, jpg, jpeg, png, docx, xlsx. Taille maximale : 10 Mo."></mg-input-file>
+      <mg-button slot="actions" variant="primary" type="submit">Enregistrer la dépense</mg-button>
+    </mg-form>
+  </main>
+
+  <script type="module" src="js/saisie.js"></script>
+</body>
+</html>

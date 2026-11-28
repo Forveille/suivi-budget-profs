@@ -1,0 +1,738 @@
+import { describe, it, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, extname, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { creerApplication } from '../aide/application.js';
+import { enCentimes as enCentimesDomaine, enEuros as enEurosDomaine } from '../../src/domaine/montants.js';
+
+const DOSSIER_PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
+const CSS_COMPOSANTS = 'mg-components@6.33.0/dist/mg-components/mg-components.css';
+const CSS_STYLES = '@mgdis/styles@2.25.0/dist/styles.css';
+const JS_COMPOSANTS = 'mg-components@6.33.0/dist/mg-components/mg-components.esm.js';
+const EXTENSIONS_TEXTE = new Set(['.html', '.css', '.js', '.json', '.svg']);
+
+/** Tous les fichiers de `public/`, sous-dossiers compris : la liste n'est jamais figée. */
+function listerFichiers(dossier) {
+  return readdirSync(dossier).flatMap((nom) => {
+    const chemin = join(dossier, nom);
+    return statSync(chemin).isDirectory() ? listerFichiers(chemin) : [chemin];
+  });
+}
+
+const fichiers = listerFichiers(DOSSIER_PUBLIC);
+const pages = fichiers.filter((chemin) => extname(chemin) === '.html');
+const nomRelatif = (chemin) => relative(DOSSIER_PUBLIC, chemin).split(sep).join('/');
+
+/** Les morceaux de CSS d'un fichier : le fichier entier pour un `.css`, chaque bloc `<style>` d'une page. */
+function cssDe(chemin) {
+  const source = readFileSync(chemin, 'utf8');
+  if (extname(chemin) === '.css') return [source];
+  if (extname(chemin) === '.html') return [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
+  return [];
+}
+
+const sansCommentaires = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+const COULEURS_NOMMEES = [
+  'black', 'white', 'red', 'green', 'blue', 'yellow', 'orange', 'purple', 'pink', 'brown', 'gray', 'grey',
+  'cyan', 'magenta', 'lime', 'navy', 'teal', 'maroon', 'olive', 'silver', 'aqua', 'fuchsia', 'gold',
+  'indigo', 'violet', 'crimson', 'coral', 'salmon', 'khaki', 'beige', 'ivory', 'tan', 'turquoise',
+];
+const COULEUR_NOMMEE = new RegExp(`(?<![\\w-])(?:${COULEURS_NOMMEES.join('|')})(?![\\w-])`, 'i');
+// Un `#` d'ancre (`href="#cafe"`) n'est pas une couleur.
+const COULEUR_HEXA = /(?<!href=["'])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/i;
+const COULEUR_FONCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+
+describe('pages du front', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET / sert la page d’accueil en HTML français', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /<html lang="fr">/);
+  });
+
+  it('chaque page de public/ est servie en 200, text/html, lang="fr"', async () => {
+    assert.ok(pages.length >= 4, 'au moins les pages du socle');
+    app = creerApplication(null);
+    for (const page of pages) {
+      const reponse = await app.inject({ method: 'GET', url: `/${nomRelatif(page)}` });
+      assert.equal(reponse.statusCode, 200, nomRelatif(page));
+      assert.match(reponse.headers['content-type'], /^text\/html/, nomRelatif(page));
+      assert.match(reponse.body, /<html lang="fr">/, nomRelatif(page));
+    }
+  });
+
+  it('sert les écrans d’amorçage, d’administration et de saisie, avec leurs scripts', async () => {
+    app = creerApplication(null);
+    for (const page of ['amorcage', 'administration', 'saisie']) {
+      const reponse = await app.inject({ method: 'GET', url: `/${page}.html` });
+      assert.equal(reponse.statusCode, 200, `${page}.html`);
+      assert.match(reponse.headers['content-type'], /^text\/html/, `${page}.html`);
+      assert.match(reponse.body, new RegExp(`src="js/${page}\\.js"`), `${page}.html charge son script`);
+      const script = await app.inject({ method: 'GET', url: `/js/${page}.js` });
+      assert.equal(script.statusCode, 200, `${page}.js`);
+      assert.match(script.headers['content-type'], /javascript/, `${page}.js`);
+    }
+  });
+
+  it('l’administration a trois sections h2 sous son h1 unique ; ni elle ni l’amorçage n’ont de <form> natif', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
+    const titres = [...source.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
+    assert.deepEqual(titres, ['Professeurs et comptes', 'Dotations', 'Nouvelle année scolaire']);
+    for (const page of ['amorcage', 'administration', 'saisie']) {
+      assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8'), /<form[\s>]/i, `${page}.html : mg-form, jamais <form>`);
+    }
+  });
+
+  it('sert les scripts du front en JavaScript', async () => {
+    app = creerApplication(null);
+    for (const script of ['api.js', 'commun.js']) {
+      const reponse = await app.inject({ method: 'GET', url: `/js/${script}` });
+      assert.equal(reponse.statusCode, 200, script);
+      assert.match(reponse.headers['content-type'], /javascript/, script);
+    }
+  });
+
+  it('chaque page charge mg-components.css, puis styles.css, puis le module des composants', () => {
+    for (const page of pages) {
+      const source = readFileSync(page, 'utf8');
+      const rang = [CSS_COMPOSANTS, CSS_STYLES, JS_COMPOSANTS].map((fragment) => source.indexOf(fragment));
+      assert.ok(rang.every((position) => position >= 0), `${nomRelatif(page)} : les trois ressources MGDIS doivent être chargées`);
+      assert.ok(rang[0] < rang[1], `${nomRelatif(page)} : styles.css doit venir après mg-components.css`);
+      assert.ok(rang[1] < rang[2], `${nomRelatif(page)} : le module des composants vient en dernier`);
+      assert.match(source, /<script type="module" src="https:\/\/cdn\.jsdelivr\.net[^"]*mg-components\.esm\.js"><\/script>/, nomRelatif(page));
+    }
+  });
+});
+
+describe('accessibilité statique des pages (RGAA)', () => {
+  it('chaque page a lang="fr", un titre et un seul h1', () => {
+    for (const page of pages) {
+      const source = readFileSync(page, 'utf8');
+      assert.match(source, /<html lang="fr">/, nomRelatif(page));
+      assert.match(source, /<title>[^<]+<\/title>/, nomRelatif(page));
+      assert.equal(source.match(/<h1[\s>]/gi)?.length ?? 0, 1, `${nomRelatif(page)} : exactement un h1`);
+    }
+  });
+
+  it('chaque mg-input-* écrit dans une page porte un attribut label non vide', () => {
+    for (const page of pages) {
+      const source = readFileSync(page, 'utf8');
+      for (const [balise] of source.matchAll(/<mg-input[\w-]*\b[^>]*>/gi)) {
+        assert.match(balise, /\slabel="[^"]+"/, `${nomRelatif(page)} : champ sans label : ${balise}`);
+      }
+    }
+  });
+});
+
+describe('règles du design system sur public/', () => {
+  it('aucune couleur en dur (hexadécimale, fonctionnelle ou nommée), aucun thème sombre', () => {
+    const texte = fichiers.filter((chemin) => EXTENSIONS_TEXTE.has(extname(chemin)));
+    assert.ok(texte.length > 0);
+    for (const fichier of texte) {
+      const source = readFileSync(fichier, 'utf8');
+      assert.doesNotMatch(source, COULEUR_HEXA, `${nomRelatif(fichier)} contient une couleur hexadécimale`);
+      assert.doesNotMatch(source, COULEUR_FONCTION, `${nomRelatif(fichier)} contient une couleur fonctionnelle (rgb, hsl…)`);
+      assert.doesNotMatch(source, /prefers-color-scheme/, `${nomRelatif(fichier)} : thème clair uniquement`);
+    }
+  });
+
+  it('aucune couleur nommée dans les valeurs CSS (fichiers .css et blocs <style>)', () => {
+    for (const fichier of fichiers) {
+      for (const css of cssDe(fichier)) {
+        for (const [, valeur] of sansCommentaires(css).matchAll(/:\s*([^;{}]+)/g)) {
+          assert.doesNotMatch(valeur, COULEUR_NOMMEE, `${nomRelatif(fichier)} : couleur nommée dans « ${valeur.trim()} »`);
+        }
+      }
+    }
+  });
+
+  it('aucun attribut style="…" dans les pages : la mise en page vit dans le CSS', () => {
+    for (const page of pages) {
+      assert.doesNotMatch(readFileSync(page, 'utf8'), /\sstyle\s*=/i, `${nomRelatif(page)} : attribut style`);
+    }
+  });
+
+  it('tout le CSS (fichiers .css et blocs <style>) n’emploie que des variables --mg-*, jamais de variable maison', () => {
+    for (const fichier of fichiers) {
+      for (const css of cssDe(fichier)) {
+        const source = sansCommentaires(css);
+        for (const [, nom] of source.matchAll(/(--[\w-]+)\s*:/g)) {
+          assert.match(nom, /^--mg-/, `${nomRelatif(fichier)} déclare une variable maison : ${nom}`);
+        }
+        for (const [, nom] of source.matchAll(/var\(\s*(--[\w-]+)/g)) {
+          assert.match(nom, /^--mg-b-/, `${nomRelatif(fichier)} utilise une variable hors tokens : ${nom}`);
+        }
+      }
+    }
+    assert.ok(fichiers.some((fichier) => extname(fichier) === '.css'), 'au moins une feuille de style');
+  });
+
+  it('commun.css emploie bien des tokens --mg-b-* (le contrôle ci-dessus n’est pas vide)', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8');
+    assert.ok([...source.matchAll(/var\(\s*--mg-b-/g)].length > 0);
+  });
+
+  it('les gardes détectent bien ce qu’ils interdisent', () => {
+    assert.match('color: #fff;', COULEUR_HEXA);
+    assert.match('color: #a1b2c3;', COULEUR_HEXA);
+    assert.doesNotMatch('<a href="#cafe">', COULEUR_HEXA);
+    assert.match('background: rgba(0,0,0,.5)', COULEUR_FONCTION);
+    assert.match(' red', COULEUR_NOMMEE);
+    assert.doesNotMatch('var(--mg-b-color-dark)', COULEUR_NOMMEE);
+    assert.doesNotMatch('flex-start', COULEUR_NOMMEE);
+  });
+});
+
+describe('adresses inconnues hors de /api', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('une page inconnue rend 404 en HTML français, pas la forme par défaut de Fastify', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/nexiste-pas.html' });
+    assert.equal(reponse.statusCode, 404);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /<html lang="fr">/);
+    assert.match(reponse.body, /n’existe pas/);
+  });
+
+  it('une adresse inconnue sous /api rend toujours { message, details } en JSON', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/api/sante/absente' });
+    assert.equal(reponse.statusCode, 503);
+    assert.match(reponse.headers['content-type'], /json/);
+    assert.ok('message' in reponse.json());
+  });
+});
+
+describe('montants du front (public/js/commun.js)', async () => {
+  const { enCentimes, enEuros } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'commun.js')).href);
+  const NBSP = ' ';
+
+  it('enCentimes lit les saisies courantes', () => {
+    assert.equal(enCentimes('1 234,50'), 123450);
+    assert.equal(enCentimes(`1${NBSP}234,50`), 123450, 'espace insécable');
+    assert.equal(enCentimes('1 234,50'), 123450, 'espace fine insécable');
+    assert.equal(enCentimes('0,5'), 50);
+    assert.equal(enCentimes('12'), 1200);
+    assert.equal(enCentimes('12.5'), 1250, 'point décimal accepté');
+    assert.equal(enCentimes('0,01'), 1);
+  });
+
+  it('enCentimes refuse trois décimales, zéro, le négatif et le non-numérique', () => {
+    for (const saisie of ['1,234', '0', '0,00', '-5', '-0,50', '', 'abc', '1,2,3', null, undefined]) {
+      assert.throws(() => enCentimes(saisie), Error, `saisie refusée : ${String(saisie)}`);
+    }
+  });
+
+  it('enEuros formate avec espace insécable et virgule décimale', () => {
+    assert.equal(enEuros(123450), `1${NBSP}234,50`);
+    assert.equal(enEuros(50), '0,50');
+    assert.equal(enEuros(0), '0,00');
+    assert.equal(enEuros(5), '0,05');
+    assert.equal(enEuros(100000000), `1${NBSP}000${NBSP}000,00`);
+    assert.equal(enEuros(-123450), `-1${NBSP}234,50`, 'le négatif s’affiche (un solde peut l’être)');
+  });
+
+  it('enEuros refuse ce qui n’est pas un entier de centimes', () => {
+    for (const valeur of [12.5, NaN, '100', null, undefined]) {
+      assert.throws(() => enEuros(valeur), Error, `valeur refusée : ${String(valeur)}`);
+    }
+  });
+
+  it('le formatage et la saisie sont réciproques, et identiques à ceux du domaine', () => {
+    for (const centimes of [1, 99, 100, 101, 123450, 99999999]) {
+      assert.equal(enCentimes(enEuros(centimes)), centimes);
+      assert.equal(enEuros(centimes), enEurosDomaine(centimes));
+    }
+    for (const saisie of ['1 234,50', '0,5', '12', '7,05']) {
+      assert.equal(enCentimes(saisie), enCentimesDomaine(saisie));
+    }
+  });
+});
+
+describe('décisions des écrans d’amorçage et d’administration (public/js/calculs.js)', async () => {
+  const { anneeScolaireDu, versCentimes, montantChange } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('l’année scolaire bascule au 1er août', () => {
+    assert.equal(anneeScolaireDu(new Date(2026, 6, 31)), '2025-2026', '31 juillet : encore l’année qui se termine');
+    assert.equal(anneeScolaireDu(new Date(2026, 7, 1)), '2026-2027', '1er août : nouvelle année');
+    assert.equal(anneeScolaireDu(new Date(2026, 0, 15)), '2025-2026');
+    assert.equal(anneeScolaireDu(new Date(2026, 11, 31)), '2026-2027');
+  });
+
+  it('versCentimes admet zéro, convertit les montants et rend null pour une saisie vide', () => {
+    assert.equal(versCentimes('0'), 0);
+    assert.equal(versCentimes('0,00'), 0);
+    assert.equal(versCentimes('0.0'), 0);
+    assert.equal(versCentimes('1234.50'), 123450);
+    assert.equal(versCentimes('1 234,5'), 123450);
+    assert.equal(versCentimes(''), null);
+    assert.equal(versCentimes(undefined), null);
+  });
+
+  it('versCentimes refuse le négatif, le non-numérique et trois décimales', () => {
+    for (const saisie of ['-5', 'abc', '1,234']) assert.throws(() => versCentimes(saisie), Error, saisie);
+  });
+
+  it('montantChange ne demande un motif que si le montant diffère de celui enregistré', () => {
+    assert.equal(montantChange('1500.00', 150000), false, 'même montant, autre écriture');
+    assert.equal(montantChange('1 500', 150000), false);
+    assert.equal(montantChange('1600', 150000), true);
+    assert.equal(montantChange('0', 150000), true, 'passer à zéro est un changement');
+    assert.equal(montantChange('0,00', 0), false);
+    assert.equal(montantChange('', 150000), true, 'vider le champ est un changement');
+    assert.equal(montantChange('abc', 150000), true, 'saisie illisible : pas de faux « inchangé »');
+  });
+
+  it('administration.html : tous les mg-form portent label-on-top', () => {
+    for (const page of ['administration', 'amorcage', 'saisie']) {
+      for (const [balise] of readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8').matchAll(/<mg-form\b[^>]*>/g)) {
+        assert.match(balise, /\slabel-on-top[\s>]/, `${page}.html : ${balise}`);
+      }
+    }
+  });
+});
+
+describe('écran de saisie d’une dépense (public/saisie.html)', () => {
+  const source = readFileSync(join(DOSSIER_PUBLIC, 'saisie.html'), 'utf8');
+
+  it('annonce les formats acceptés et la taille maximale avant l’envoi, et le rôle de la date', () => {
+    assert.match(source, /pdf, jpg, jpeg, png, docx, xlsx/i);
+    assert.match(source, /10 Mo/);
+    assert.match(source, /<mg-input-file\b[^>]*\saccept="[^"]*\.pdf[^"]*"/);
+    assert.match(source, /n’influe pas sur l’année d’imputation/);
+  });
+
+  it('place l’année puis le professeur avant la date, le libellé, le montant et le justificatif', () => {
+    const reperes = ['zone-annee', 'zone-professeur', 'encart-solde', 'identifier="date"', 'identifier="libelle"', 'identifier="montant"', 'identifier="justificatif"'];
+    const ordre = reperes.map((repere) => source.indexOf(repere));
+    assert.ok(ordre.every((position) => position >= 0), 'tous les repères sont présents');
+    assert.deepEqual(ordre, [...ordre].sort((a, b) => a - b), 'ordre de la disposition');
+  });
+});
+
+describe('écran de saisie : garde-fous du script (public/js/saisie.js)', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'saisie.js'), 'utf8');
+
+  it('le renvoi vers l’administration est un vrai lien, pas un bouton qui navigue', () => {
+    assert.ok(script.includes("creer('a', { href: 'administration.html' }"));
+    assert.ok(!script.includes('location.assign'));
+  });
+
+  it('le solde précédent est effacé avant la requête, et l’aide du montant n’invente pas « TTC »', () => {
+    const debut = script.indexOf('async function chargerSolde()');
+    const avantRequete = script.slice(debut, script.indexOf("await appel('GET'", debut));
+    assert.ok(avantRequete.includes('ligne = undefined;'));
+    assert.ok(avantRequete.includes('soldeCharge = false;'));
+    assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, 'saisie.html'), 'utf8'), /TTC/);
+  });
+
+  it('une initialisation ratée bloque la soumission avec un message, et ne lit jamais .at(-1) sans garde', () => {
+    assert.ok(script.includes('if (!initialise)'));
+    assert.ok(script.includes('if (anneeInitiale) selecteurAnnee.value'));
+  });
+});
+
+describe('décisions de l’écran de saisie (public/js/calculs.js)', async () => {
+  const { dateDuJour, decrireDotation, depasseLeRestant, sansDotation } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('dateDuJour rend la date locale au format AAAA-MM-JJ', () => {
+    assert.equal(dateDuJour(new Date(2026, 8, 4)), '2026-09-04');
+    assert.equal(dateDuJour(new Date(2026, 11, 31, 23, 59)), '2026-12-31', 'tard le soir, toujours le jour local');
+    assert.equal(dateDuJour(new Date(2026, 0, 1, 0, 5)), '2026-01-01');
+  });
+
+  it('decrireDotation précise la part reportée seulement quand elle n’est pas nulle', () => {
+    const normalise = (texte) => texte.replace(/\s/g, ' ');
+    assert.equal(normalise(decrireDotation({ dotation: 54230, report: 4230 })), '542,30 € dont 42,30 € reportés');
+    assert.equal(normalise(decrireDotation({ dotation: 150000, report: 0 })), '1 500,00 €');
+  });
+
+  it('sansDotation : pas de ligne, ou une dotation nulle', () => {
+    assert.equal(sansDotation(undefined), true);
+    assert.equal(sansDotation({ dotation: 0, report: 0 }), true);
+    assert.equal(sansDotation({ dotation: 100, report: 0 }), false);
+  });
+
+  it('depasseLeRestant : strictement au-dessus du restant, saisie illisible ou vide sans avertissement', () => {
+    assert.equal(depasseLeRestant('100,01', 10000), true);
+    assert.equal(depasseLeRestant('100', 10000), false, 'égal au restant : pas de dépassement');
+    assert.equal(depasseLeRestant('50', 10000), false);
+    assert.equal(depasseLeRestant('10', -500), true, 'restant déjà négatif');
+    assert.equal(depasseLeRestant('', 10000), false);
+    assert.equal(depasseLeRestant('abc', 10000), false);
+    assert.equal(depasseLeRestant(12.5, 1000), true, 'nombre produit par mg-input-numeric');
+  });
+});
+
+describe('écran de vue d’ensemble (public/vue-ensemble.html)', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET /vue-ensemble.html est servie avec son script, et le menu y mène déjà', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/vue-ensemble.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/vue-ensemble\.js"/);
+    const script = await app.inject({ method: 'GET', url: '/js/vue-ensemble.js' });
+    assert.equal(script.statusCode, 200);
+    assert.match(script.headers['content-type'], /javascript/);
+  });
+
+  it('pas de <form> natif, mg-form en label-on-top, deux fenêtres modales (modifier, supprimer)', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'vue-ensemble.html'), 'utf8');
+    assert.doesNotMatch(source, /<form[\s>]/i);
+    for (const [balise] of source.matchAll(/<mg-form\b[^>]*>/g)) assert.match(balise, /\slabel-on-top[\s>]/);
+    assert.equal(source.match(/<mg-modal\b/g)?.length, 2);
+    assert.match(source, /conservé sur le serveur/, 'la suppression rassure : le justificatif est conservé');
+  });
+});
+
+describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensemble.js)', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+
+  it('le justificatif est un vrai lien vers l’API, jamais un bouton qui navigue', () => {
+    assert.ok(script.includes("creer('a', { href: `/api/depenses/${depense._id}/document` }"));
+    assert.ok(!script.includes('location.assign'));
+    assert.match(script, /aucun justificatif/);
+  });
+
+  it('chaque bouton d’une dépense porte son libellé dans son nom accessible', () => {
+    assert.ok(script.includes("creer('span', { class: 'mg-u-visually-hidden' }"));
+  });
+
+  it('toute écriture est suivie d’un rechargement de la synthèse, sans calcul de total côté client', () => {
+    assert.match(script, /api\/synthese\?annee=/);
+    assert.ok((script.match(/await terminerEcriture\(/g) ?? []).length >= 2, 'modification et suppression passent toutes deux par terminerEcriture');
+    const debut = script.indexOf('async function terminerEcriture');
+    assert.ok(script.slice(debut, script.indexOf('// ----', debut)).includes('await charger()'), 'terminerEcriture relit la synthèse');
+    assert.doesNotMatch(script, /\.reduce\(/, 'aucun total recalculé côté client');
+  });
+
+  it('le restant négatif passe par un part (la table est dans le shadow DOM de mg-table), avec le token d’alerte', () => {
+    assert.ok(script.includes("part: 'restant-negatif'"));
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8'), /mg-table::part\(restant-negatif\)\s*\{[^}]*var\(--mg-b-color-danger\)/);
+  });
+
+  it('chaque mg-details porte ses deux titres obligatoires, et le sélecteur d’année ignore les valeurs nulles', () => {
+    assert.ok(script.includes("'toggle-opened'") && script.includes("'toggle-closed'"));
+    assert.ok(script.includes('if (evenement.detail) recharger();'));
+  });
+
+  it('l’état affiché est vidé avant la requête (jamais de synthèse périmée)', () => {
+    const debut = script.indexOf('async function charger()');
+    const avantRequete = script.slice(debut, script.indexOf("await appel('GET'", debut));
+    assert.ok(avantRequete.includes('synthese = null;'));
+    assert.ok(avantRequete.includes('++numeroChargement'));
+  });
+});
+
+describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', async () => {
+  const { champsModifies, horsAnneeCourante, reportPeutChanger } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const depense = { professeurId: 'p1', anneeScolaire: '2026-2027', date: '2026-09-04', libelle: 'Ramette', montant: 1250 };
+
+  it('horsAnneeCourante : vrai dès que l’année affichée n’est pas la courante, faux si on ne connaît pas la courante', () => {
+    assert.equal(horsAnneeCourante('2025-2026', '2026-2027'), true);
+    assert.equal(horsAnneeCourante('2026-2027', '2026-2027'), false);
+    assert.equal(horsAnneeCourante('2025-2026', null), false);
+    assert.equal(horsAnneeCourante('2025-2026', undefined), false);
+  });
+
+  it('reportPeutChanger : l’année d’origine OU l’année cible hors courante suffit', () => {
+    assert.equal(reportPeutChanger('2026-2027', '2026-2027', '2026-2027'), false);
+    assert.equal(reportPeutChanger('2026-2027', '2025-2026', '2025-2026'), true);
+    assert.equal(reportPeutChanger('2026-2027', '2026-2027', '2025-2026'), true, 'on déplace une dépense vers le passé');
+    assert.equal(reportPeutChanger('2026-2027', '2025-2026', '2026-2027'), true, 'on la rapatrie depuis le passé');
+  });
+
+  it('champsModifies : rien si rien ne change, et un montant écrit autrement n’est pas un changement', () => {
+    const inchange = { ...depense, montant: '12,50' };
+    assert.deepEqual(champsModifies(depense, inchange), {});
+    assert.deepEqual(champsModifies(depense, { ...depense, montant: '12.5', libelle: '  Ramette  ' }), {});
+  });
+
+  it('champsModifies : ne rend que les champs réellement modifiés, le montant en centimes', () => {
+    assert.deepEqual(champsModifies(depense, { ...depense, montant: '15' }), { montant: 1500 });
+    assert.deepEqual(champsModifies(depense, { ...depense, montant: '12,50', anneeScolaire: '2025-2026' }), { anneeScolaire: '2025-2026' });
+    assert.deepEqual(
+      champsModifies(depense, { professeurId: 'p2', anneeScolaire: '2026-2027', date: '2026-10-01', libelle: 'Cahiers', montant: '12,50' }),
+      { professeurId: 'p2', date: '2026-10-01', libelle: 'Cahiers' },
+    );
+  });
+
+  it('champsModifies refuse un montant vide ou illisible plutôt que de l’ignorer', () => {
+    assert.throws(() => champsModifies(depense, { ...depense, montant: '' }), /montant/i);
+    assert.throws(() => champsModifies(depense, { ...depense, montant: 'abc' }), Error);
+  });
+});
+
+describe('désignation d’une dépense pour les lecteurs d’écran (public/js/calculs.js)', async () => {
+  const { designerDepense } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('deux dépenses en doublon (même libellé, date, montant) reçoivent des noms différents', () => {
+    const doublon = { libelle: 'Ramette', date: '2026-09-04', montant: 1250 };
+    const noms = [1, 2].map((rang) => designerDepense(doublon, 'Anne Durand', rang, 2));
+    assert.notEqual(noms[0], noms[1]);
+  });
+
+  it('le nom porte libellé, date, montant et professeur', () => {
+    const nom = designerDepense({ libelle: 'Ramette', date: '2026-09-04', montant: 1250 }, 'Anne Durand', 1, 3);
+    for (const morceau of ['Ramette', '2026-09-04', '12,50', 'Anne Durand']) assert.ok(nom.includes(morceau), morceau);
+  });
+
+  it('le script emploie designerDepense et vide la cible avant chaque requête d’écriture', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+    assert.ok(script.includes('designerDepense(depense'));
+    for (const requete of ["await envoyerFormulaire('PUT'", "await appel('DELETE'"]) {
+      const position = script.indexOf(requete);
+      assert.ok(script.slice(0, position).lastIndexOf('cible = null;') > script.slice(0, position).lastIndexOf('cible = {'), `${requete} : cible vidée avant`);
+    }
+  });
+});
+
+describe('écran de vue d’ensemble : restauration de la cible (public/js/vue-ensemble.js)', () => {
+  it('la cible n’est restaurée après un échec que si la place est libre, aux deux endroits', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+    const restaurations = [...script.matchAll(/^\s*(.*)cible = prise;/gm)];
+    assert.equal(restaurations.length, 2, 'modification et suppression');
+    for (const [, avant] of restaurations) assert.equal(avant.trim(), 'if (!cible)', 'restauration conditionnelle');
+  });
+});
+
+describe('écran de clôture d’année (public/cloture.html)', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET /cloture.html est servie avec son script, et le menu y mène déjà', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/cloture.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/cloture\.js"/);
+    const script = await app.inject({ method: 'GET', url: '/js/cloture.js' });
+    assert.equal(script.statusCode, 200);
+    assert.match(script.headers['content-type'], /javascript/);
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8'), /href: 'cloture\.html'/);
+  });
+
+  it('pas de <form> natif, une seule fenêtre : la confirmation, qui prévient que c’est irréversible', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'cloture.html'), 'utf8');
+    assert.doesNotMatch(source, /<form[\s>]/i);
+    assert.equal(source.match(/<mg-modal\b/g)?.length, 1);
+    assert.match(source, /ne peut pas être annulée/);
+  });
+});
+
+describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'cloture.js'), 'utf8');
+
+  it('chaque contrôle d’une ligne porte le nom du professeur dans son nom accessible', () => {
+    assert.match(script, /label: `[^`]*\$\{nom}/, 'le champ de montant');
+    assert.match(script, /title: `[^`]*\$\{nom}/, 'la case à cocher');
+  });
+
+  it('la route de clôture est appelée une seule fois, après vidage de la cible (pas de double soumission)', () => {
+    assert.equal(script.match(/appel\('POST', '\/api\/annees\/cloture'/g)?.length, 1);
+    const debut = script.indexOf('async function cloturer');
+    const avantRequete = script.slice(debut, script.indexOf("await appel('POST'", debut));
+    assert.ok(avantRequete.includes('envoiEnCours = true'));
+  });
+
+  it('la saisie est lue sur les contrôles (pas dans les événements, nuls à l’initialisation), jamais un reliquat n’est envoyé, le report est expliqué comme un choix', () => {
+    assert.match(script, /function lireSaisies/);
+    assert.doesNotMatch(script, /evenement.detail/);
+    assert.match(script, /pas un montant : le report est recalculé/);
+    assert.doesNotMatch(script, /reportActif:\s*[a-z]*\.restant/);
+  });
+
+  it('le restant négatif passe par un part, et un 409 a son propre message', () => {
+    assert.ok(script.includes("part: 'restant-negatif'"));
+    assert.match(script, /statut === 409/);
+    assert.match(script, /professeurIds/);
+  });
+});
+
+describe('décisions de l’écran de clôture (public/js/calculs.js)', async () => {
+  const { dotationTotale, construireChoix, nommerProfesseurs } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const lignes = [
+    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', restant: 4285, montantPropose: 70000 },
+    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', restant: -1500, montantPropose: 0 },
+  ];
+
+  it('dotationTotale : montant seul sans report, montant + restant avec report', () => {
+    assert.equal(dotationTotale(68200, 4285, false), 68200);
+    assert.equal(dotationTotale(68200, 4285, true), 72485);
+  });
+
+  it('dotationTotale : un restant négatif reporté ampute la dotation, il ne l’augmente pas', () => {
+    assert.equal(dotationTotale(50000, -1500, true), 48500);
+    assert.equal(dotationTotale(50000, -1500, false), 50000);
+  });
+
+  it('construireChoix : une entrée par ligne, montants en centimes, reportActif booléen, zéro admis', () => {
+    const choix = construireChoix(lignes, { a: { montant: '700,00', reportActif: true }, b: { montant: '0', reportActif: false } });
+    assert.deepEqual(choix, [
+      { professeurId: 'a', montantInitial: 70000, reportActif: true },
+      { professeurId: 'b', montantInitial: 0, reportActif: false },
+    ]);
+  });
+
+  it('construireChoix : n’envoie jamais le restant, et une case jamais touchée vaut false', () => {
+    const [premier] = construireChoix(lignes.slice(0, 1), { a: { montant: '1' } });
+    assert.equal(premier.reportActif, false);
+    assert.deepEqual(Object.keys(premier).sort(), ['montantInitial', 'professeurId', 'reportActif']);
+  });
+
+  it('construireChoix : refuse un montant vide ou illisible en nommant le professeur', () => {
+    assert.throws(() => construireChoix(lignes, { a: { montant: '', reportActif: false }, b: { montant: '1', reportActif: false } }), /Claire Martin/);
+    assert.throws(() => construireChoix(lignes, { a: { montant: '1', reportActif: false }, b: { montant: 'abc', reportActif: false } }), /Paul Durand/);
+    assert.throws(() => construireChoix(lignes, { a: { montant: '1', reportActif: false } }), /Paul Durand/);
+  });
+
+  it('nommerProfesseurs : remplace les identifiants par des noms, garde un repli pour un inconnu', () => {
+    assert.deepEqual(nommerProfesseurs(['b', 'zz'], lignes), ['Paul Durand', 'un professeur inconnu']);
+  });
+});
+
+describe('écran « Mon espace » du professeur (public/mon-espace.html)', () => {
+  const source = readFileSync(join(DOSSIER_PUBLIC, 'mon-espace.html'), 'utf8');
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'mon-espace.js'), 'utf8');
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET /mon-espace.html est servie avec son script', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/mon-espace.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/mon-espace\.js"/);
+    const js = await app.inject({ method: 'GET', url: '/js/mon-espace.js' });
+    assert.equal(js.statusCode, 200);
+    assert.match(js.headers['content-type'], /javascript/);
+  });
+
+  it('lecture seule : aucun bouton, aucune modale, aucun formulaire ni champ dans la page', () => {
+    assert.doesNotMatch(source, /<mg-(?:button|modal|form|input)/i);
+    assert.doesNotMatch(source, /<(?:button|form|input|select|textarea)[\s>]/i);
+    assert.doesNotMatch(script, /mg-button|mg-modal|mg-form|'POST'|'PUT'|'PATCH'|'DELETE'/);
+  });
+
+  it('dit à qui s’adresser en cas d’erreur', () => {
+    assert.match(source, /Une erreur \? Signalez-la au gestionnaire : lui seul peut corriger une dépense\./);
+  });
+
+  it('le script n’appelle que les deux routes de l’espace professeur, aucune route d’administration', () => {
+    const interdites = ['/api/synthese', '/api/professeurs', '/api/dotations', '/api/depenses', '/api/annees', '/api/cloture'];
+    for (const route of interdites) assert.ok(!script.includes(route), `mon-espace.js ne doit pas contenir ${route}`);
+    assert.ok(script.includes('/api/mon-espace'));
+    // Un aiguillage reconnaît le piège : `/api/mon-espace/depenses` ne doit pas être pris pour `/api/depenses`.
+    assert.ok(!script.replaceAll('/api/mon-espace', '').includes('/api/'), 'toute autre route /api/ est interdite (hors garde commune)');
+  });
+
+  it('le téléchargement est un vrai lien, jamais une navigation scriptée', () => {
+    assert.ok(script.includes("creer('a', { href:") || script.includes('lienDocument'));
+    assert.ok(!script.includes('location.assign'));
+    assert.ok(!script.includes('location.href'));
+  });
+
+  it('le solde précédent est effacé avant la requête du changement d’année', () => {
+    const debut = script.indexOf('async function charger(');
+    assert.ok(debut >= 0);
+    const avantRequete = script.slice(debut, script.indexOf("await appel('GET'", debut));
+    assert.ok(avantRequete.includes('espace = null;'));
+    assert.ok(avantRequete.includes('++numeroChargement'));
+    assert.ok(script.includes('if (rang !== numeroChargement) return;'));
+  });
+
+  it('le menu d’un professeur ne propose que son espace et le mot de passe', async () => {
+    // afficherNavigation écrit dans le DOM : on lit la table des entrées dans le source.
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    const bloc = commun.slice(commun.indexOf('const ENTREES_PROFESSEUR'), commun.indexOf('];', commun.indexOf('const ENTREES_PROFESSEUR')));
+    assert.deepEqual([...bloc.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), ['mon-espace.html', 'mot-de-passe.html']);
+  });
+});
+
+describe('décisions de l’écran « Mon espace » (public/js/calculs.js)', async () => {
+  const { salutation, lienDocument, anneesProposees, restantEnAlerte } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('salutation nomme le professeur : prénom puis nom', () => {
+    assert.equal(salutation({ prenom: 'Claire', nom: 'Martin' }), 'Bonjour Claire Martin');
+  });
+
+  it('lienDocument vise la route de l’espace professeur, identifiant encodé', () => {
+    assert.equal(lienDocument('abc123'), '/api/mon-espace/depenses/abc123/document');
+    assert.equal(lienDocument('a/b'), '/api/mon-espace/depenses/a%2Fb/document');
+  });
+
+  it('anneesProposees : rien sans année ; sinon les années du professeur, plus celle affichée si elle manque, triées', () => {
+    assert.deepEqual(anneesProposees([], '2026-2027'), [], 'professeur sans dotation ni dépense : pas de sélecteur');
+    assert.deepEqual(anneesProposees(['2025-2026', '2026-2027'], '2026-2027'), ['2025-2026', '2026-2027']);
+    assert.deepEqual(anneesProposees(['2025-2026'], '2026-2027'), ['2025-2026', '2026-2027'], 'l’année courante, vide, reste sélectionnable');
+    assert.deepEqual(anneesProposees(['2026-2027', '2024-2025'], '2026-2027'), ['2024-2025', '2026-2027']);
+    assert.deepEqual(anneesProposees(['2025-2026'], null), ['2025-2026']);
+  });
+
+  it('restantEnAlerte : seulement un restant strictement négatif', () => {
+    assert.equal(restantEnAlerte(-1), true);
+    assert.equal(restantEnAlerte(0), false);
+    assert.equal(restantEnAlerte(500), false);
+  });
+});
+
+describe('dotations : report corrigeable et montant vidé (public/js/calculs.js)', async () => {
+  const { dotationChange, corpsDotation, saisieEnEuros } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const dotation = { montantInitial: 25000, reportActif: false };
+
+  it('dotationChange : un montant vidé n’exige pas de motif, un montant ou un report modifié si', () => {
+    assert.equal(dotationChange('', dotation, false), false, 'montant vidé : rien à motiver');
+    assert.equal(dotationChange('250,00', dotation, false), false);
+    assert.equal(dotationChange('250.01', dotation, false), true);
+    assert.equal(dotationChange('', dotation, true), true, 'report coché : changement même sans montant');
+    assert.equal(dotationChange('250.00', { montantInitial: 25000, reportActif: true }, false), true, 'report décoché');
+    assert.equal(dotationChange('abc', dotation, false), true, 'saisie illisible : compte comme un changement');
+  });
+
+  it('corpsDotation : null si rien ne change, montant conservé si vidé, report transmis', () => {
+    assert.equal(corpsDotation('250.00', dotation, false), null);
+    assert.equal(corpsDotation('', dotation, false), null, 'montant vidé sans autre changement : ligne ignorée');
+    assert.deepEqual(corpsDotation('', dotation, true), { montantInitial: 25000, reportActif: true }, 'montant vidé + report : on garde le montant');
+    assert.deepEqual(corpsDotation('300', dotation, false), { montantInitial: 30000, reportActif: false });
+    assert.deepEqual(corpsDotation('0', dotation, true), { montantInitial: 0, reportActif: true });
+    assert.deepEqual(corpsDotation('250', { montantInitial: 25000, reportActif: true }, false), { montantInitial: 25000, reportActif: false }, 'décocher une case erronée');
+  });
+
+  it('corpsDotation : sans dotation, une saisie vide ne crée rien et le report démarre à false', () => {
+    assert.equal(corpsDotation('', undefined, false), null);
+    assert.deepEqual(corpsDotation('120,50', undefined, false), { montantInitial: 12050, reportActif: false });
+  });
+
+  it('saisieEnEuros écrit des centimes entiers en euros, sans espace ni flottant', () => {
+    assert.equal(saisieEnEuros(0), '0.00');
+    assert.equal(saisieEnEuros(5), '0.05');
+    assert.equal(saisieEnEuros(123456789), '1234567.89');
+    assert.equal(saisieEnEuros(1250), '12.50');
+  });
+});

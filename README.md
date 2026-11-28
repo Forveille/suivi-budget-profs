@@ -1,0 +1,179 @@
+# Suivi du budget des professeurs
+
+Cet outil sert à suivre, année scolaire par année scolaire, l'enveloppe de chaque professeur.
+Le gestionnaire enregistre les factures de chaque professeur, avec leur justificatif (fichier), contre une dotation annuelle ;
+il clôture l'année en choisissant, professeur par professeur, ce qui est reporté sur l'année suivante.
+Chaque professeur peut se connecter pour consulter son propre solde, en lecture seule.
+
+> **Cette version n'est pas prête pour le réseau.** Elle ne fonctionne que sur la machine où elle tourne.
+> Ne l'ouvrez pas aux professeurs avant d'avoir fait tout ce qui est listé dans
+> [Pour ouvrir l'outil aux professeurs](#pour-ouvrir-loutil-aux-professeurs).
+
+## Prérequis
+
+- **Node 22 ou plus** (`node -v` doit afficher `v22.…` ou plus ; `package.json` l'exige).
+- **Docker Desktop, lancé** : il héberge la base de données MongoDB.
+- Une connexion Internet : les écrans chargent leurs styles depuis un CDN (jsdelivr).
+
+## Démarrage
+
+Dans le dossier de l'application, dans PowerShell (sous Git Bash, remplacez `Copy-Item` par `cp`) :
+
+```powershell
+Copy-Item .env.example .env   # une seule fois ; puis changez SECRET_COOKIE (voir ci-dessous)
+docker compose up -d     # démarre la base de données
+npm install              # une seule fois
+npm start                # démarre l'application
+```
+
+Puis ouvrez <http://localhost:3000>.
+
+Dans `.env`, remplacez la valeur de `SECRET_COOKIE` par une longue chaîne aléatoire, **et gardez-la** : définissez-la bien dans `.env`.
+Sans elle, l'application tire un secret temporaire au sort à chaque démarrage (une ligne l'indique dans le journal) : **tout le monde est alors déconnecté à chaque redémarrage**, vous compris.
+Si l'outil vous « oublie » sans arrêt, c'est presque toujours cela.
+
+Pour arrêter : `Ctrl+C` dans le terminal de `npm start`. La base, elle, continue de tourner (`docker compose stop` pour l'arrêter).
+
+### Le port 27018 (et pas 27017)
+
+La base est publiée sur **`127.0.0.1:27018`**. Le port habituel de MongoDB, 27017, est déjà utilisé par un autre projet
+sur cette machine : ne changez pas ce port, et ne pointez jamais cet outil dessus.
+Le réglage est dans `docker-compose.yml` (côté machine) et dans `MONGO_URI` du fichier `.env`. Les deux doivent rester d'accord.
+
+## Premier lancement
+
+Sur une base vide, la page de connexion renvoie vers l'écran **Première configuration** (« amorçage »).
+Il crée en une fois :
+
+- l'**année scolaire** courante (forme `2026-2027`) ;
+- le **compte administrateur** (identifiant et mot de passe de votre choix, 12 caractères au moins).
+
+Cet écran ne sert qu'une fois : dès qu'un administrateur existe, il redirige vers l'accueil.
+Vous arrivez ensuite sur la page **Administration**.
+
+## Créer un compte professeur et remettre son mot de passe
+
+Dans **Administration** :
+
+1. Ajoutez le professeur (**Ajouter le professeur**), puis saisissez sa dotation pour l’année dans la section **Dotations**.
+2. Sur sa ligne, cliquez sur **Créer un compte** (l'identifiant proposé peut être modifié).
+3. Une fenêtre affiche l'**identifiant** et le **mot de passe initial**. **Ce mot de passe n'est affiché qu'une seule fois** :
+   il n'est stocké nulle part en clair. Notez-le et remettez-le au professeur avant de fermer la fenêtre.
+4. À sa première connexion, le professeur est obligé de choisir son propre mot de passe.
+
+Si le mot de passe est perdu : bouton **Réinitialiser le mot de passe** sur la ligne du professeur, qui en affiche un nouveau (une seule fois, lui aussi).
+
+## Si le gestionnaire a perdu son mot de passe
+
+Un professeur qui a perdu son mot de passe se règle dans **Administration** ; pour le compte du gestionnaire lui-même, il n'y a pas d'écran (personne d'autre ne peut le réinitialiser).
+Après cinq erreurs de mot de passe, un compte est bloqué quinze minutes ; le compteur repart de zéro à ce moment-là, donc une faute de frappe ultérieure ne bloque pas à nouveau.
+
+Pour reprendre la main : arrêtez l'application (`Ctrl+C`), puis, dans le dossier de l'application :
+
+```bash
+docker compose exec mongo mongosh suivi-budget-profs --eval 'db.comptes.deleteOne({role:"administrateur"})'
+```
+
+(remplacez `suivi-budget-profs` par la valeur de `MONGO_BASE` si vous l'avez changée). Relancez `npm start` : l'écran **Première configuration** se rouvre.
+Recréez le compte gestionnaire et **saisissez de nouveau l'année scolaire courante** (elle remplace l'ancienne valeur) ; professeurs, comptes des professeurs, dotations, dépenses et documents ne sont pas touchés.
+Les anciennes sessions du gestionnaire cessent de fonctionner. Ce qui précède a été vérifié en lisant le code (`POST /api/amorcage` n'est refusé que tant qu'un administrateur existe ; l'année est écrite par un `upsert`) ; la commande `mongosh` elle-même n'a pas été lancée sur une base réelle.
+
+## Où sont les documents
+
+Les justificatifs sont des fichiers dans le dossier `documents/` (réglable avec `DOCUMENTS_DIR`), rangés par année scolaire :
+`documents/2026-2027/…`. Ce dossier n'est pas dans git.
+
+Un justificatif n'est **jamais détruit**. Quand on supprime une dépense, ou qu'on remplace son justificatif par un autre,
+l'ancien fichier est déplacé dans `documents/<annee>/supprimes/` (précédé de la date et de l'heure). Il suffit de l'y retrouver pour le récupérer.
+La ligne de dépense, elle, disparaît bien de la base.
+
+## Sauvegarder
+
+Deux choses doivent voyager ensemble : la **base** et le dossier **`documents/`**. Une base sans ses justificatifs, ou l'inverse, ne restaure rien d'utile.
+
+```bash
+npm run sauvegarde
+```
+
+Docker Desktop doit être lancé et la base démarrée (`docker compose up -d`).
+La commande écrit un dossier daté, par exemple `2026-11-28_14-05-09`, dans `SAUVEGARDE_DIR`
+(par défaut `../sauvegardes-suivi-budget`, c'est-à-dire **à côté** du dossier de l'application, pas dedans).
+Il contient `base.archive` (la base) et `documents/` (copie des justificatifs).
+Sauvegardez de préférence quand personne n'est en train de saisir une dépense : le comportement d'une sauvegarde prise en pleine écriture n'a pas été vérifié.
+
+**Une sauvegarde rangée sur la même machine disparaît avec elle** (disque mort, vol, effacement).
+Copiez régulièrement le dossier daté ailleurs : clé USB, OneDrive.
+Pensez à sauvegarder avant de clôturer une année scolaire.
+
+## Restituer une sauvegarde
+
+```bash
+npm run restitution ../sauvegardes-suivi-budget/2026-11-28_14-05-09
+```
+
+(en remplaçant par le dossier daté voulu). La commande :
+
+1. vérifie que Docker répond et que le dossier donné est bien une sauvegarde complète ;
+2. **vous demande confirmation** en nommant la base et le dossier de documents qui vont être **remplacés**, et le dossier où l'ancien sera déplacé : tapez `oui` pour continuer, tout le reste annule sans rien toucher ;
+3. restaure la base (`mongorestore --drop`), puis **déplace** le dossier `documents/` actuel dans un dossier voisin horodaté (par exemple `documents-remplaces-20261128-143000/`) et le remplace par celui de la sauvegarde. La commande indique à la fin où est parti l'ancien dossier.
+
+La base actuelle, elle, est bien remplacée : tout ce qui y a été saisi depuis la sauvegarde est perdu. Les justificatifs, eux, ne sont pas détruits : retrouvez-les dans le dossier `documents-remplaces-…`. Arrêtez l'application (`Ctrl+C`) avant de restituer.
+
+**Une archive ne se restitue que dans une base du même nom** que celle qui l'a produite : la commande ne restaure que les données de la base nommée par `MONGO_BASE` (`--nsInclude`).
+Si le nom a changé entre la sauvegarde et la restitution, `mongorestore` ne restaurerait vraisemblablement rien tout en se terminant sans erreur (comportement attendu d'après la documentation de `--nsInclude`, **non rejoué ici**), et le script afficherait malgré tout « Restitution terminée ».
+Dans ce cas la base resterait inchangée, **mais le dossier `documents/` serait remplacé quand même** par celui de la sauvegarde : rien n'est détruit (l'ancien dossier est déplacé dans `documents-remplaces-…`), mais base et justificatifs ne correspondraient plus.
+Avant de restituer, vérifiez donc que `MONGO_BASE` est la base d'où vient la sauvegarde ; après, ouvrez l'application et vérifiez que les données attendues sont là.
+
+Une restitution complète est vérifiée par un test (`test/sauvegarde.test.js`) sur une base de test (`suivi-budget-profs-test`)
+et un dossier temporaire : professeurs, comptes, dotations, dépenses et fichiers sont retrouvés à l'identique.
+Ce test ne touche ni la vraie base ni le vrai dossier `documents/`.
+
+## Si une page dit que la base est injoignable
+
+Le message est : « La base de données est injoignable. Démarrez-la avec « docker compose up -d », puis réessayez. »
+
+1. Lancez **Docker Desktop** et attendez qu'il soit prêt.
+2. Dans le dossier de l'application : `docker compose up -d`.
+3. Réessayez. Pas besoin de redémarrer l'application : elle retente la connexion toute seule toutes les 10 secondes.
+
+Si cela persiste, vérifiez avec `docker compose ps` que le service `mongo` est bien démarré et publié sur `127.0.0.1:27018`.
+
+## Lancer les tests
+
+```bash
+npm test
+```
+
+La base doit être démarrée. Les tests n'utilisent que la base `suivi-budget-profs-test` (le nom d'une base de test doit se terminer par `-test`, sinon ils refusent de tourner).
+Pour utiliser une autre base de test, définissez `MONGO_BASE_TEST` (voir `.env.example`) : son nom doit lui aussi se terminer par `-test`.
+
+### Ce que les tests ne couvrent pas
+
+Les comportements asynchrones du front (champ vidé avant l'attente de la réponse, réponse tardive ignorée, protection contre le double envoi,
+noms accessibles des contrôles, absence totale d'écriture dans l'espace professeur) sont vérifiés **par relecture et par un passage manuel dans Chrome sans interface**,
+et **non par un test qui s'exécute** : le projet n'a pas d'étape de build ni de lanceur de tests de DOM. Seule la logique pure (`public/js/calculs.js`) et le serveur sont testés automatiquement.
+Une régression sur ces points ne serait donc pas signalée par `npm test`.
+
+## Pour ouvrir l'outil aux professeurs
+
+**Aujourd'hui, ce n'est pas prêt.** L'application n'écoute que sur la machine elle-même (`127.0.0.1`), sans HTTPS, et rien ne sauvegarde automatiquement.
+Avant de la proposer aux professeurs, il reste à faire :
+
+- [ ] **Une machine allumée** en permanence (ou aux heures où les professeurs consultent) pour héberger l'application et la base.
+- [ ] **Une adresse stable** que les professeurs peuvent taper (nom de machine ou nom de domaine, pas `localhost`).
+- [ ] **HTTPS** : les mots de passe ne doivent jamais circuler en clair sur le réseau. Il faut un certificat et, en pratique, un serveur frontal (proxy inverse) devant l'application.
+- [ ] **`COOKIE_SECURE=true`** dans `.env`, une fois l'HTTPS en place (sinon le cookie de session circule sans protection ; mais à `true` il ne fonctionne plus en `http://`).
+- [ ] **Écoute hors boucle locale** : l'hôte `127.0.0.1` est écrit en dur dans `src/serveur.js` ; il faut le rendre configurable (ou placer le proxy inverse sur la même machine, ce qui évite de l'ouvrir).
+  Laissez la base MongoDB sur `127.0.0.1` : elle n'a pas de mot de passe et ne doit jamais être exposée.
+- [ ] **Sauvegarde automatisée** : aujourd'hui `npm run sauvegarde` est lancé à la main. Programmez-la (tâche planifiée Windows) et copiez le résultat hors de la machine.
+- [ ] Un `SECRET_COOKIE` long et aléatoire, propre à cette installation.
+
+## Aide-mémoire des commandes
+
+| Commande | Effet |
+|---|---|
+| `docker compose up -d` | démarre la base |
+| `npm start` | démarre l'application sur <http://localhost:3000> |
+| `npm run sauvegarde` | écrit une sauvegarde datée (base + documents) |
+| `npm run restitution <dossier>` | restaure une sauvegarde, après confirmation |
+| `npm test` | lance les tests |
