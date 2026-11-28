@@ -26,7 +26,7 @@
       <div id="encart-solde" aria-live="polite"></div>
       <mg-input-date identifier="date" label="Date de la facture" required help-text="Cette date est informative : elle n’influe pas sur l’année d’imputation, qui est celle choisie ci-dessus."></mg-input-date>
       <mg-input-text identifier="libelle" label="Libellé" required></mg-input-text>
-      <mg-input-numeric identifier="montant" label="Montant (en euros)" required type="decimal" decimal-length="2" min="0.01" help-text="Montant TTC de la facture, en euros."></mg-input-numeric>
+      <mg-input-numeric identifier="montant" label="Montant (en euros)" required type="decimal" decimal-length="2" min="0.01" help-text="Montant de la facture, en euros."></mg-input-numeric>
       <div id="avertissement-depassement" aria-live="polite"></div>
       <mg-input-file identifier="justificatif" label="Justificatif (facultatif)" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" max-size="10485760" help-text="Formats acceptés : pdf, jpg, jpeg, png, docx, xlsx. Taille maximale : 10 Mo."></mg-input-file>
       <mg-button slot="actions" variant="primary" type="submit">Enregistrer la dépense</mg-button>

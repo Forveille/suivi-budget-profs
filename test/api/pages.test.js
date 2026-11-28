@@ -324,6 +324,28 @@ describe('écran de saisie d’une dépense (public/saisie.html)', () => {
   });
 });
 
+describe('écran de saisie : garde-fous du script (public/js/saisie.js)', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'saisie.js'), 'utf8');
+
+  it('le renvoi vers l’administration est un vrai lien, pas un bouton qui navigue', () => {
+    assert.ok(script.includes("creer('a', { href: 'administration.html' }"));
+    assert.ok(!script.includes('location.assign'));
+  });
+
+  it('le solde précédent est effacé avant la requête, et l’aide du montant n’invente pas « TTC »', () => {
+    const debut = script.indexOf('async function chargerSolde()');
+    const avantRequete = script.slice(debut, script.indexOf("await appel('GET'", debut));
+    assert.ok(avantRequete.includes('ligne = undefined;'));
+    assert.ok(avantRequete.includes('soldeCharge = false;'));
+    assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, 'saisie.html'), 'utf8'), /TTC/);
+  });
+
+  it('une initialisation ratée bloque la soumission avec un message, et ne lit jamais .at(-1) sans garde', () => {
+    assert.ok(script.includes('if (!initialise)'));
+    assert.ok(script.includes('if (anneeInitiale) selecteurAnnee.value'));
+  });
+});
+
 describe('décisions de l’écran de saisie (public/js/calculs.js)', async () => {
   const { dateDuJour, decrireDotation, depasseLeRestant, sansDotation } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
 
