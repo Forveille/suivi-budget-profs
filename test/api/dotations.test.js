@@ -152,6 +152,14 @@ describe('routes dotations et années', () => {
     assert.deepEqual(reponse.json(), { annees: ['2024-2025', '2026-2027', '2027-2028'], anneeCourante: '2027-2028' });
   });
 
+  it('GET /api/annees rend aussi une année qui n’a que des dépenses, sans dotation', async () => {
+    await db.collection('depenses').insertOne({
+      professeurId: professeur._id, anneeScolaire: '2023-2024', date: new Date('2023-10-03T00:00:00Z'), libelle: 'Ramette', montant: 1250,
+    });
+    await appeler('PUT', '/api/parametres', { anneeScolaireCourante: '2026-2027' });
+    assert.deepEqual((await appeler('GET', '/api/annees')).json().annees, ['2023-2024', '2026-2027']);
+  });
+
   it('GET /api/annees ne duplique pas l’année courante déjà connue', async () => {
     await fixer('2026-2027', { montantInitial: 1, reportActif: false });
     await appeler('PUT', '/api/parametres', { anneeScolaireCourante: '2026-2027' });

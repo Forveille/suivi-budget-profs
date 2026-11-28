@@ -21,6 +21,9 @@ export function creerDepotDepenses(db) {
       const _id = versObjectId(id);
       if (_id) await collection.deleteOne({ _id });
     },
+    async anneesConnues() {
+      return (await collection.distinct('anneeScolaire')).sort();
+    },
     listerParProfesseur: (professeurId) => lister({ professeurId }),
   };
 }
