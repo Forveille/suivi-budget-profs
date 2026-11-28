@@ -203,9 +203,15 @@ const tableDotations = par('table-dotations');
 // mg-input-checkbox porte une liste d'options ; la nôtre n'en a qu'une.
 const lireCase = (champ) => champ.value?.[0]?.value === true;
 
+/**
+ * État de la case de report. Pendant l'initialisation de mg-input-checkbox, un `value-change` peut
+ * arriver sans valeur : ce signal nul n'est pas un décochage, on garde alors l'état enregistré.
+ */
+const reportSaisi = (champ, dotation) => (Array.isArray(champ.value) ? lireCase(champ) : dotation.reportActif === true);
+
 /** Le motif n'est demandé que si le montant ou le report d'une dotation existante change (un montant vidé n'en demande pas). */
 function exigerMotifSiChange(montant, report, motif, dotation) {
-  if (dotationChange(montant.value ?? '', dotation, lireCase(report))) {
+  if (dotationChange(montant.value ?? '', dotation, reportSaisi(report, dotation))) {
     motif.removeAttribute('disabled');
     motif.setAttribute('required', '');
   } else {
@@ -229,7 +235,7 @@ function ligneDotation(professeur, dotation) {
   const motif = creer('mg-input-text', {
     identifier: `motif-${professeur._id}`,
     label: `Motif de la modification pour ${nomComplet}`,
-    placeholder: dotation ? 'Motif, si le montant change' : 'Non demandé à la création',
+    placeholder: dotation ? 'Motif, si le montant ou le report change' : 'Non demandé à la création',
     disabled: '',
   });
   let report = null;
@@ -281,7 +287,7 @@ formulaireDotations.addEventListener('form-submit', async () => {
   try {
     for (const { professeur, dotation, montant, report, motif } of lignesDotations) {
       // Le report se décide à la clôture, mais une case cochée par erreur doit pouvoir se corriger ici (avec motif).
-      const corps = corpsDotation(montant.value ?? '', dotation, report ? lireCase(report) : false);
+      const corps = corpsDotation(montant.value ?? '', dotation, report ? reportSaisi(report, dotation) : false);
       if (corps === null) continue;
       if (dotation) corps.motif = motif.value;
       await appel('PUT', `/api/dotations/${professeur._id}?annee=${encodeURIComponent(annee)}`, corps);

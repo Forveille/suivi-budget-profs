@@ -120,7 +120,8 @@ npm run restitution ../sauvegardes-suivi-budget/2026-11-28_14-05-09
 La base actuelle, elle, est bien remplacée : tout ce qui y a été saisi depuis la sauvegarde est perdu. Les justificatifs, eux, ne sont pas détruits : retrouvez-les dans le dossier `documents-remplaces-…`. Arrêtez l'application (`Ctrl+C`) avant de restituer.
 
 **Une archive ne se restitue que dans une base du même nom** que celle qui l'a produite : la commande ne restaure que les données de la base nommée par `MONGO_BASE` (`--nsInclude`).
-Si le nom a changé entre la sauvegarde et la restitution, `mongorestore` se termine sans erreur **en n'ayant rien restauré**, et le script annoncerait malgré tout « Restitution terminée » alors que la base est restée telle quelle.
+Si le nom a changé entre la sauvegarde et la restitution, `mongorestore` ne restaurerait vraisemblablement rien tout en se terminant sans erreur (comportement attendu d'après la documentation de `--nsInclude`, **non rejoué ici**), et le script afficherait malgré tout « Restitution terminée ».
+Dans ce cas la base resterait inchangée, **mais le dossier `documents/` serait remplacé quand même** par celui de la sauvegarde : rien n'est détruit (l'ancien dossier est déplacé dans `documents-remplaces-…`), mais base et justificatifs ne correspondraient plus.
 Avant de restituer, vérifiez donc que `MONGO_BASE` est la base d'où vient la sauvegarde ; après, ouvrez l'application et vérifiez que les données attendues sont là.
 
 Une restitution complète est vérifiée par un test (`test/sauvegarde.test.js`) sur une base de test (`suivi-budget-profs-test`)
