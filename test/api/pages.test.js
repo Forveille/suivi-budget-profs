@@ -515,3 +515,101 @@ describe('écran de vue d’ensemble : restauration de la cible (public/js/vue-e
     for (const [, avant] of restaurations) assert.equal(avant.trim(), 'if (!cible)', 'restauration conditionnelle');
   });
 });
+
+describe('écran de clôture d’année (public/cloture.html)', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET /cloture.html est servie avec son script, et le menu y mène déjà', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/cloture.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/cloture\.js"/);
+    const script = await app.inject({ method: 'GET', url: '/js/cloture.js' });
+    assert.equal(script.statusCode, 200);
+    assert.match(script.headers['content-type'], /javascript/);
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8'), /href: 'cloture\.html'/);
+  });
+
+  it('pas de <form> natif, une seule fenêtre : la confirmation, qui prévient que c’est irréversible', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'cloture.html'), 'utf8');
+    assert.doesNotMatch(source, /<form[\s>]/i);
+    assert.equal(source.match(/<mg-modal\b/g)?.length, 1);
+    assert.match(source, /ne peut pas être annulée/);
+  });
+});
+
+describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'cloture.js'), 'utf8');
+
+  it('chaque contrôle d’une ligne porte le nom du professeur dans son nom accessible', () => {
+    assert.match(script, /label: `[^`]*\$\{nom}/, 'le champ de montant');
+    assert.match(script, /title: `[^`]*\$\{nom}/, 'la case à cocher');
+  });
+
+  it('la route de clôture est appelée une seule fois, après vidage de la cible (pas de double soumission)', () => {
+    assert.equal(script.match(/appel\('POST', '\/api\/annees\/cloture'/g)?.length, 1);
+    const debut = script.indexOf('async function cloturer');
+    const avantRequete = script.slice(debut, script.indexOf("await appel('POST'", debut));
+    assert.ok(avantRequete.includes('envoiEnCours = true'));
+  });
+
+  it('la saisie est lue sur les contrôles (pas dans les événements, nuls à l’initialisation), jamais un reliquat n’est envoyé, le report est expliqué comme un choix', () => {
+    assert.match(script, /function lireSaisies/);
+    assert.doesNotMatch(script, /evenement.detail/);
+    assert.match(script, /pas un montant : le report est recalculé/);
+    assert.doesNotMatch(script, /reportActif:\s*[a-z]*\.restant/);
+  });
+
+  it('le restant négatif passe par un part, et un 409 a son propre message', () => {
+    assert.ok(script.includes("part: 'restant-negatif'"));
+    assert.match(script, /statut === 409/);
+    assert.match(script, /professeurIds/);
+  });
+});
+
+describe('décisions de l’écran de clôture (public/js/calculs.js)', async () => {
+  const { dotationTotale, construireChoix, nommerProfesseurs } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const lignes = [
+    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', restant: 4285, montantPropose: 70000 },
+    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', restant: -1500, montantPropose: 0 },
+  ];
+
+  it('dotationTotale : montant seul sans report, montant + restant avec report', () => {
+    assert.equal(dotationTotale(68200, 4285, false), 68200);
+    assert.equal(dotationTotale(68200, 4285, true), 72485);
+  });
+
+  it('dotationTotale : un restant négatif reporté ampute la dotation, il ne l’augmente pas', () => {
+    assert.equal(dotationTotale(50000, -1500, true), 48500);
+    assert.equal(dotationTotale(50000, -1500, false), 50000);
+  });
+
+  it('construireChoix : une entrée par ligne, montants en centimes, reportActif booléen, zéro admis', () => {
+    const choix = construireChoix(lignes, { a: { montant: '700,00', reportActif: true }, b: { montant: '0', reportActif: false } });
+    assert.deepEqual(choix, [
+      { professeurId: 'a', montantInitial: 70000, reportActif: true },
+      { professeurId: 'b', montantInitial: 0, reportActif: false },
+    ]);
+  });
+
+  it('construireChoix : n’envoie jamais le restant, et une case jamais touchée vaut false', () => {
+    const [premier] = construireChoix(lignes.slice(0, 1), { a: { montant: '1' } });
+    assert.equal(premier.reportActif, false);
+    assert.deepEqual(Object.keys(premier).sort(), ['montantInitial', 'professeurId', 'reportActif']);
+  });
+
+  it('construireChoix : refuse un montant vide ou illisible en nommant le professeur', () => {
+    assert.throws(() => construireChoix(lignes, { a: { montant: '', reportActif: false }, b: { montant: '1', reportActif: false } }), /Claire Martin/);
+    assert.throws(() => construireChoix(lignes, { a: { montant: '1', reportActif: false }, b: { montant: 'abc', reportActif: false } }), /Paul Durand/);
+    assert.throws(() => construireChoix(lignes, { a: { montant: '1', reportActif: false } }), /Paul Durand/);
+  });
+
+  it('nommerProfesseurs : remplace les identifiants par des noms, garde un repli pour un inconnu', () => {
+    assert.deepEqual(nommerProfesseurs(['b', 'zz'], lignes), ['Paul Durand', 'un professeur inconnu']);
+  });
+});

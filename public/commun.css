@@ -123,3 +123,8 @@ mg-table::part(restant-negatif) {
   color: var(--mg-b-color-danger);
   font-weight: bold;
 }
+
+.totaux {
+  margin: 0 0 var(--mg-b-size-16);
+  padding-left: var(--mg-b-size-24);
+}

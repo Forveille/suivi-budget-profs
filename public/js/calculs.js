@@ -96,3 +96,41 @@ export function champsModifies(enregistree, saisie) {
 export function designerDepense({ libelle, date, montant }, nomProfesseur, rang, total) {
   return `la dépense « ${libelle} » du ${date}, ${enEuros(montant)} €, de ${nomProfesseur} (${rang} sur ${total})`;
 }
+
+// ---------------------------------------------------------------- Écran de clôture d'année
+
+/**
+ * Dotation totale de l'année suivante, en centimes : le montant saisi, plus le restant si on le reporte.
+ * Un restant négatif reporté retranche le dépassement : l'année démarre amputée.
+ */
+export function dotationTotale(montantInitial, restant, reportActif) {
+  return montantInitial + (reportActif ? restant : 0);
+}
+
+const nomDe = ({ prenom, nom }) => `${prenom} ${nom}`;
+
+/**
+ * Le corps de `POST /api/annees/cloture` : une entrée par professeur affiché, même à montant nul.
+ * `reportActif` est le choix de la case, jamais un reliquat : le report est recalculé côté serveur.
+ * @param {{ professeurId: string, nom: string, prenom: string }[]} lignes
+ * @param {Record<string, { montant: string, reportActif?: boolean }>} saisies par identifiant de professeur
+ */
+export function construireChoix(lignes, saisies) {
+  return lignes.map((ligne) => {
+    const saisie = saisies[ligne.professeurId];
+    let montantInitial;
+    try {
+      montantInitial = versCentimes(saisie?.montant);
+    } catch {
+      throw new Error(`La dotation de ${nomDe(ligne)} est illisible : saisissez un montant en euros, par exemple 700,00.`);
+    }
+    if (montantInitial === null) throw new Error(`Saisissez la dotation de ${nomDe(ligne)} (0 si elle n’en a pas).`);
+    return { professeurId: ligne.professeurId, montantInitial, reportActif: saisie.reportActif === true };
+  });
+}
+
+/** Des identifiants de professeurs en noms lisibles ; un identifiant absent de l'écran ne se devine pas. */
+export function nommerProfesseurs(identifiants, lignes) {
+  const noms = new Map(lignes.map((ligne) => [ligne.professeurId, nomDe(ligne)]));
+  return identifiants.map((identifiant) => noms.get(identifiant) ?? 'un professeur inconnu');
+}
