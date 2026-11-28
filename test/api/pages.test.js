@@ -482,3 +482,27 @@ describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', 
     assert.throws(() => champsModifies(depense, { ...depense, montant: 'abc' }), Error);
   });
 });
+
+describe('désignation d’une dépense pour les lecteurs d’écran (public/js/calculs.js)', async () => {
+  const { designerDepense } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('deux dépenses en doublon (même libellé, date, montant) reçoivent des noms différents', () => {
+    const doublon = { libelle: 'Ramette', date: '2026-09-04', montant: 1250 };
+    const noms = [1, 2].map((rang) => designerDepense(doublon, 'Anne Durand', rang, 2));
+    assert.notEqual(noms[0], noms[1]);
+  });
+
+  it('le nom porte libellé, date, montant et professeur', () => {
+    const nom = designerDepense({ libelle: 'Ramette', date: '2026-09-04', montant: 1250 }, 'Anne Durand', 1, 3);
+    for (const morceau of ['Ramette', '2026-09-04', '12,50', 'Anne Durand']) assert.ok(nom.includes(morceau), morceau);
+  });
+
+  it('le script emploie designerDepense et vide la cible avant chaque requête d’écriture', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+    assert.ok(script.includes('designerDepense(depense'));
+    for (const requete of ["await envoyerFormulaire('PUT'", "await appel('DELETE'"]) {
+      const position = script.indexOf(requete);
+      assert.ok(script.slice(0, position).lastIndexOf('cible = null;') > script.slice(0, position).lastIndexOf('cible = {'), `${requete} : cible vidée avant`);
+    }
+  });
+});

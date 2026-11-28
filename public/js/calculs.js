@@ -88,3 +88,11 @@ export function champsModifies(enregistree, saisie) {
   if (centimes !== enregistree.montant) modifications.montant = centimes;
   return modifications;
 }
+
+/**
+ * Désigne une dépense au lecteur d'écran : le montant et le rang parmi celles du professeur distinguent
+ * même deux doublons (le cas que l'écran sert à corriger).
+ */
+export function designerDepense({ libelle, date, montant }, nomProfesseur, rang, total) {
+  return `la dépense « ${libelle} » du ${date}, ${enEuros(montant)} €, de ${nomProfesseur} (${rang} sur ${total})`;
+}

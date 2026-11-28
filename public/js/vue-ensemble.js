@@ -1,6 +1,6 @@
 import { appel, envoyerFormulaire } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { champsModifies, decrireDotation, horsAnneeCourante, reportPeutChanger } from './calculs.js';
+import { champsModifies, decrireDotation, designerDepense, horsAnneeCourante, reportPeutChanger } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('vue-ensemble', moi);
@@ -65,14 +65,14 @@ function celluleRestant(restant) {
 }
 
 /** Le libellé et la date sont dans le nom accessible : sur des dizaines de boutons « Modifier », ils les distinguent. */
-function boutonDepense(texte, ligne, depense, surClic) {
+function boutonDepense(texte, ligne, depense, rang, surClic) {
   const element = creer('mg-button', { variant: 'flat' }, texte);
-  element.append(creer('span', { class: 'mg-u-visually-hidden' }, ` la dépense « ${depense.libelle} » du ${depense.date} de ${nomComplet(ligne)}`));
+  element.append(creer('span', { class: 'mg-u-visually-hidden' }, ` ${designerDepense(depense, nomComplet(ligne), rang + 1, ligne.depenses.length)}`));
   element.addEventListener('click', surClic);
   return element;
 }
 
-function ligneDepense(ligne, depense) {
+function ligneDepense(ligne, depense, rang) {
   const justificatif = cellule('');
   if (depense.document) {
     justificatif.append(creer('a', { href: `/api/depenses/${depense._id}/document` }, `Télécharger ${depense.document.nomOrigine}`));
@@ -81,8 +81,8 @@ function ligneDepense(ligne, depense) {
   }
   const actions = creer('div', { class: 'actions-ligne' });
   actions.append(
-    boutonDepense('Modifier', ligne, depense, () => demanderModification(ligne, depense)),
-    boutonDepense('Supprimer', ligne, depense, () => demanderSuppression(ligne, depense)),
+    boutonDepense('Modifier', ligne, depense, rang, () => demanderModification(ligne, depense)),
+    boutonDepense('Supprimer', ligne, depense, rang, () => demanderSuppression(ligne, depense)),
   );
   const celluleActions = creer('td');
   celluleActions.append(actions);
@@ -110,7 +110,7 @@ function detailDepenses(ligne) {
     contenu.append(construireTable(
       `Dépenses de ${nomComplet(ligne)}`,
       ['Date', 'Libellé', 'Montant', 'Justificatif', 'Actions'],
-      ligne.depenses.map((depense) => ligneDepense(ligne, depense)),
+      ligne.depenses.map((depense, rang) => ligneDepense(ligne, depense, rang)),
     ));
   }
   details.append(contenu);
@@ -217,7 +217,8 @@ par('annuler-modification').addEventListener('click', () => fermer(modalModifica
 
 formulaire.addEventListener('form-submit', async () => {
   if (!cible || !formulaire.valid) return;
-  const { ligne, depense, anneeScolaire } = cible;
+  const prise = cible;
+  const { ligne, depense, anneeScolaire } = prise;
   const zone = par('messages-modification');
   const fichier = champJustificatif.value?.[0] ?? champJustificatif.value;
   let modifications;
@@ -244,9 +245,12 @@ formulaire.addEventListener('form-submit', async () => {
     messageDans(zone, 'Rien n’a été modifié.', 'info');
     return;
   }
+  // Une seule requête en vol : un second envoi ne trouve plus de cible.
+  cible = null;
   try {
     await envoyerFormulaire('PUT', `/api/depenses/${depense._id}`, donnees);
   } catch (erreur) {
+    cible = prise;
     messageDans(zone, erreur.message);
     return;
   }
@@ -270,10 +274,14 @@ par('annuler-suppression').addEventListener('click', () => fermer(modalSuppressi
 
 par('confirmer-suppression').addEventListener('click', async () => {
   if (!cible) return;
-  const { depense, anneeScolaire } = cible;
+  const prise = cible;
+  const { depense, anneeScolaire } = prise;
+  // Une seule requête en vol : un second clic ne trouve plus de cible.
+  cible = null;
   try {
     await appel('DELETE', `/api/depenses/${depense._id}`);
   } catch (erreur) {
+    cible = prise;
     messageDans(par('messages-suppression'), erreur.message);
     return;
   }
