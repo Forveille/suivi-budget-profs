@@ -19,6 +19,7 @@ import { routesAnnees } from './routes/annees.js';
 import { routesCloture } from './routes/cloture.js';
 import { routesDepenses } from './routes/depenses.js';
 import { routesDotations } from './routes/dotations.js';
+import { routesFiches } from './routes/fiches.js';
 import { routesMonEspace } from './routes/mon-espace.js';
 import { routesParametres } from './routes/parametres.js';
 import { routesProfesseurs } from './routes/professeurs.js';
@@ -98,6 +99,7 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.register(routesDepenses, { obtenirDepots, stockage });
     api.register(routesParametres, { obtenirDepots });
     api.register(routesAnnees, { obtenirDepots });
+    api.register(routesFiches, { obtenirDepots });
     api.register(routesCloture, { obtenirDepots });
     api.register(routesSynthese, { obtenirDepots });
     api.register(routesMonEspace, { obtenirDepots, stockage });
