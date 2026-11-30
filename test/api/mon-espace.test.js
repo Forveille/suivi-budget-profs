@@ -11,7 +11,7 @@ import { creerDepotDepenses } from '../../src/depots/depenses.js';
 import { creerDepotParametres } from '../../src/depots/parametres.js';
 
 const CHAMPS_ESPACE = [
-  'annee', 'annees', 'depense', 'depenses', 'dotation', 'montantInitial', 'professeur', 'report', 'restant',
+  'annee', 'annees', 'depense', 'depenses', 'dotation', 'professeur', 'report', 'restant', 'tranche1', 'tranche1Etat', 'tranche2', 'tranche2Etat',
 ];
 const CHAMPS_DEPENSE = ['_id', 'date', 'document', 'libelle', 'montant'];
 
@@ -44,8 +44,19 @@ describe('espace professeur', () => {
 
   const monEspace = (requete = '', entetes = { cookie }) =>
     app.inject({ method: 'GET', url: `/api/mon-espace${requete}`, headers: entetes });
-  const doter = (professeur, annee, montantInitial, reportActif = false) =>
-    dotations.enregistrer({ professeurId: professeur._id, annee, montantInitial, reportActif });
+  /**
+   * Dote un professeur d'une tranche 1 de `montant` centimes exactement : la fiche de l'année
+   * alloue la somme des montants (sans administratif, tout en tranche 1) et chaque centime
+   * compte pour un « élève », si bien que la part de chacun vaut son montant.
+   */
+  const doter = async (professeur, annee, montant, reportActif = false) => {
+    await db.collection('annees').updateOne(
+      { _id: annee },
+      { $inc: { montantAlloueForce: montant }, $setOnInsert: { elevesEcole: 1, tauxParEleve: 0, tauxAdministratif: 0, partTranche1: 100, modifications: [] } },
+      { upsert: true },
+    );
+    return dotations.enregistrer({ professeurId: professeur._id, annee, elevesTranche1: montant, elevesTranche2: null, reportActif });
+  };
   const depenser = (professeur, annee, date, montant, libelle = `Achat du ${date}`, document = null) =>
     depenses.creer({ professeurId: professeur._id, annee, date, libelle, montant, document });
 
@@ -72,7 +83,7 @@ describe('espace professeur', () => {
       assert.deepEqual(Object.keys(corps).sort(), CHAMPS_ESPACE);
       assert.equal(corps.annee, '2026');
       assert.deepEqual(corps.professeur, { nom: 'Durand', prenom: 'Anne' });
-      assert.equal(corps.montantInitial, 50000);
+      assert.equal(corps.tranche1, 50000);
       assert.equal(corps.report, 0);
       assert.equal(corps.dotation, 50000);
       assert.equal(corps.depense, 6250);
@@ -106,7 +117,7 @@ describe('espace professeur', () => {
 
       const corps = (await monEspace('?annee=2025')).json();
       assert.equal(corps.annee, '2025');
-      assert.equal(corps.montantInitial, 30000);
+      assert.equal(corps.tranche1, 30000);
       assert.equal(corps.depense, 2000);
       assert.equal(corps.restant, 28000);
       assert.deepEqual(corps.depenses.map((depense) => depense.libelle), ['Craies']);
@@ -119,7 +130,7 @@ describe('espace professeur', () => {
       await doter(anne, '2026', 30000, true);
 
       const corps = (await monEspace('?annee=2026')).json();
-      assert.equal(corps.montantInitial, 30000);
+      assert.equal(corps.tranche1, 30000);
       assert.equal(corps.report, 40000);
       assert.equal(corps.dotation, 70000);
       assert.equal(corps.restant, 70000);
@@ -175,7 +186,7 @@ describe('espace professeur', () => {
       const corps = reponse.json();
       assert.equal(corps.annee, '2030');
       assert.deepEqual(corps.professeur, { nom: 'Durand', prenom: 'Anne' });
-      assert.equal(corps.montantInitial, 0);
+      assert.equal(corps.tranche1, 0);
       assert.equal(corps.report, 0);
       assert.equal(corps.dotation, 0);
       assert.equal(corps.depense, 0);
@@ -198,6 +209,58 @@ describe('espace professeur', () => {
       const cookieAdministrateur = await connexion(app, 'gestion');
       const reponse = await monEspace('?annee=2026', { cookie: cookieAdministrateur });
       assert.equal(reponse.statusCode, 403);
+    });
+  });
+
+  describe('GET /api/mon-espace, deux tranches', () => {
+    const fiche = (annee) => db.collection('annees').insertOne({
+      _id: annee, elevesEcole: 140, montantAlloueForce: null, tauxParEleve: 5250, tauxAdministratif: 1250, partTranche1: 75, modifications: [],
+    });
+    const effectifs = (professeur, annee, elevesTranche1, elevesTranche2 = null, reportActif = false) =>
+      dotations.enregistrer({ professeurId: professeur._id, annee, elevesTranche1, elevesTranche2, reportActif });
+
+    it('montre la tranche 1, puis « en septembre », puis la tranche 2 une fois répartie', async () => {
+      await fiche('2026');
+      await effectifs(anne, '2026', 100);
+      await effectifs(paul, '2026', 40);
+      let corps = (await monEspace('?annee=2026')).json();
+      assert.deepEqual([corps.tranche1, corps.tranche1Etat, corps.tranche2, corps.tranche2Etat], [300000, 'repartie', 0, 'en-septembre']);
+
+      await db.collection('dotations').updateOne({ professeurId: anne._id }, { $set: { elevesTranche2: 23 } });
+      await db.collection('dotations').updateOne({ professeurId: paul._id }, { $set: { elevesTranche2: 121 } });
+      corps = (await monEspace('?annee=2026')).json();
+      assert.deepEqual([corps.tranche2, corps.tranche2Etat, corps.dotation], [22361, 'repartie', 322361]);
+    });
+
+    it('ne laisse rien voir des effectifs, des parts ni des chiffres de l’école', async () => {
+      await fiche('2026');
+      await effectifs(anne, '2026', 100, 23);
+      await effectifs(paul, '2026', 40, 121);
+      const reponse = await monEspace('?annee=2026');
+      assert.deepEqual(Object.keys(reponse.json()).sort(), CHAMPS_ESPACE);
+      for (const fuite of ['eleves', 'enveloppe', 'part1', 'part2', 'administratif', 'Alloue', '117639', '120000']) {
+        assert.equal(reponse.body.includes(fuite), false, fuite);
+      }
+    });
+
+    it('une année passée sans tranche 2 est « non répartie »', async () => {
+      await fiche('2025');
+      await effectifs(anne, '2025', 140);
+      const corps = (await monEspace('?annee=2025')).json();
+      assert.equal(corps.tranche2Etat, 'non-repartie');
+    });
+
+    it('une année sans fiche est « à saisir », et le restant vaut report moins dépenses', async () => {
+      await fiche('2025');
+      await effectifs(anne, '2025', 140);
+      await effectifs(anne, '2026', 10, null, true);
+      await depenser(anne, '2026', '2026-03-01', 1000);
+      const reponse = await monEspace('?annee=2026');
+      assert.equal(reponse.statusCode, 200);
+      const corps = reponse.json();
+      assert.deepEqual([corps.tranche1Etat, corps.tranche2Etat, corps.tranche1, corps.tranche2], ['a-saisir', 'a-saisir', 0, 0]);
+      assert.equal(corps.report, 420000);
+      assert.equal(corps.restant, 419000);
     });
   });
 

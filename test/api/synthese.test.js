@@ -34,8 +34,19 @@ describe('route de synthèse', () => {
     const professeur = await professeurs.creer({ nom, prenom });
     return actif ? professeur : professeurs.modifier(professeur._id, { actif: false });
   };
-  const doter = (professeur, annee, montantInitial, reportActif = false) =>
-    dotations.enregistrer({ professeurId: professeur._id, annee, montantInitial, reportActif });
+  /**
+   * Dote un professeur d'une tranche 1 de `montant` centimes exactement : la fiche de l'année
+   * alloue la somme des montants (sans administratif, tout en tranche 1) et chaque centime
+   * compte pour un « élève », si bien que la part de chacun vaut son montant.
+   */
+  const doter = async (professeur, annee, montant, reportActif = false) => {
+    await db.collection('annees').updateOne(
+      { _id: annee },
+      { $inc: { montantAlloueForce: montant }, $setOnInsert: { elevesEcole: 1, tauxParEleve: 0, tauxAdministratif: 0, partTranche1: 100, modifications: [] } },
+      { upsert: true },
+    );
+    return dotations.enregistrer({ professeurId: professeur._id, annee, elevesTranche1: montant, elevesTranche2: null, reportActif });
+  };
   const depenser = (professeur, annee, date, montant, libelle = `Achat du ${date}`, document = null) =>
     depenses.creer({ professeurId: professeur._id, annee, date, libelle, montant, document });
 
@@ -60,7 +71,7 @@ describe('route de synthèse', () => {
     assert.equal(ligneDurand.professeurId, durand._id);
     assert.equal(ligneDurand.prenom, 'Anne');
     assert.equal(ligneDurand.actif, true);
-    assert.equal(ligneDurand.montantInitial, 50000);
+    assert.equal(ligneDurand.tranche1, 50000);
     assert.equal(ligneDurand.depense, 6250);
     assert.equal(ligneDurand.restant, 43750);
     assert.deepEqual(
@@ -88,7 +99,7 @@ describe('route de synthèse', () => {
     const somme = ligne.depenses.reduce((total, depense) => total + depense.montant, 0);
     assert.equal(ligne.depense, somme, 'le dépensé de la ligne égale la somme des dépenses listées');
     assert.equal(ligne.restant, ligne.dotation - ligne.depense);
-    assert.equal(ligne.dotation, ligne.montantInitial + ligne.report);
+    assert.equal(ligne.dotation, ligne.tranche1 + ligne.tranche2 + ligne.report);
   });
 
   it('GET /api/synthese inclut un professeur désactivé qui porte des dépenses sur l’année', async () => {
@@ -126,7 +137,7 @@ describe('route de synthèse', () => {
     await doter(durand, '2026', 20000, true);
     await depenser(durand, '2026', '2026-10-01', 5000);
     const [ligne] = (await synthese()).json().lignes;
-    assert.equal(ligne.montantInitial, 20000);
+    assert.equal(ligne.tranche1, 20000);
     assert.equal(ligne.report, 25000);
     assert.equal(ligne.dotation, 45000);
     assert.equal(ligne.depense, 5000);
@@ -157,14 +168,14 @@ describe('route de synthèse', () => {
     await doter(durand, '2025', 1);
     const corps = (await synthese('')).json();
     assert.equal(corps.annee, '2026');
-    assert.equal(corps.lignes[0].montantInitial, 50000);
+    assert.equal(corps.lignes[0].tranche1, 50000);
   });
 
   it('GET /api/synthese sans annee ni paramètre enregistré rend une synthèse vide', async () => {
     await creerProfesseur('Durand');
     const reponse = await synthese('');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { annee: null, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: null, repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese?annee=toto rend 400 avec details', async () => {
@@ -185,7 +196,7 @@ describe('route de synthèse', () => {
     await doter(parti, '2026', 50000);
     const reponse = await synthese('?annee=2031');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { annee: '2031', lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: '2031', repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese sur une année sans donnée garde les professeurs actifs à zéro', async () => {
@@ -195,8 +206,20 @@ describe('route de synthèse', () => {
     assert.equal(lignes.length, 1);
     assert.deepEqual(
       { ...lignes[0], professeurId: undefined },
-      { professeurId: undefined, nom: 'Durand', prenom: 'Anne', actif: true, montantInitial: 0, report: 0, dotation: 0, depense: 0, restant: 0, depenses: [] },
+      { professeurId: undefined, nom: 'Durand', prenom: 'Anne', actif: true, tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0, depenses: [] },
     );
     assert.deepEqual(totaux, { dotation: 0, depense: 0, restant: 0 });
+  });
+
+  it('GET /api/synthese porte les deux tranches et le détail du calcul de l’année', async () => {
+    const durand = await creerProfesseur('Durand');
+    const martin = await creerProfesseur('Martin', 'Paul');
+    await db.collection('annees').insertOne({ _id: '2027', elevesEcole: 140, montantAlloueForce: null, tauxParEleve: 5250, tauxAdministratif: 1250, partTranche1: 75, modifications: [] });
+    await dotations.enregistrer({ professeurId: durand._id, annee: '2027', elevesTranche1: 100, elevesTranche2: 23, reportActif: false });
+    await dotations.enregistrer({ professeurId: martin._id, annee: '2027', elevesTranche1: 40, elevesTranche2: 121, reportActif: false });
+    const corps = (await synthese('?annee=2027')).json();
+    assert.deepEqual(corps.repartition, { complete: true, montantAlloue: 735000, administratif: 175000, aPartager: 560000, enveloppe1: 420000, enveloppe2: 140000, tranche2Repartie: true });
+    assert.deepEqual(corps.lignes.map((l) => [l.tranche1, l.tranche2, l.dotation]), [[300000, 22361, 322361], [120000, 117639, 237639]]);
+    assert.equal(corps.totaux.dotation, 560000);
   });
 });

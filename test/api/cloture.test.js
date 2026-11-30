@@ -172,7 +172,7 @@ describe('route de clôture d’année', () => {
     await doter(durand, '2026', 50);
     const depense = await depenser(durand, '2026', 10000);
 
-    // 2027 : 10 élèves à 52,50 € dont 12,50 € d'administratif ; tranche 1 = 75 % de 400 € = 300 € pour le seul professeur.
+    // 2027 reprend les taux de 2026 (10 € par élève, ni administratif ni tranche 2) : 10 élèves = 100 € de tranche 1.
     const reponse = await cloturer({
       anneeSource: '2026',
       anneeCible: '2027',
@@ -186,15 +186,16 @@ describe('route de clôture d’année', () => {
     assert.equal('report' in stockee, false, 'aucun montant de report n’est stocké');
 
     let ligne = (await lireSynthese('2027')).lignes[0];
-    assert.equal(ligne.report, 40000);
-    assert.equal(ligne.dotation, 70000);
+    // Seul professeur doté en 2026, Durand y reçoit toute la tranche 1 (1 000 €) : restant 900 €.
+    assert.equal(ligne.report, 90000);
+    assert.equal(ligne.dotation, 100000);
 
     // Correction d’une dépense de l’année source : la dotation de l’année cible suit.
     await depenses.modifier(depense._id, { montant: 25000 });
     ligne = (await lireSynthese('2027')).lignes[0];
-    assert.equal(ligne.report, 25000);
-    assert.equal(ligne.dotation, 55000);
-    assert.equal(ligne.restant, 55000);
+    assert.equal(ligne.report, 75000);
+    assert.equal(ligne.dotation, 85000);
+    assert.equal(ligne.restant, 85000);
   });
 
   it('POST /api/annees/cloture rejouée sur la même année rend 409', async () => {
