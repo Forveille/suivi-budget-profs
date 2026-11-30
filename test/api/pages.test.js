@@ -413,7 +413,7 @@ describe('décisions de l’écran de saisie (public/js/calculs.js)', async () =
     const normalise = (texte) => texte.replace(/\s/g, ' ');
     assert.equal(normalise(decrireDotation({ dotation: 150000 })), '1 500,00 €');
     assert.equal(normalise(decrireDotation({ dotation: 150000, reverse: 0 })), '1 500,00 €');
-    assert.equal(normalise(decrireDotation({ dotation: 75000, reverse: 15000 })), '750,00 € dont 150,00 € reversés à la tranche 2');
+    assert.equal(normalise(decrireDotation({ dotation: 60000, reverse: 15000 })), '600,00 € (750,00 € dont 150,00 € reversés à la tranche 2)');
   });
 
   it('sansDotation : pas de ligne, ou une dotation nulle', () => {

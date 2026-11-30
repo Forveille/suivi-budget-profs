@@ -243,6 +243,11 @@ describe('routes professeurs et comptes', () => {
       assert.deepEqual(vue.reversements, [{ professeurId: e._id, nom: 'E', prenom: 'Prof', montant: 90000 }]);
       assert.equal(partsDesAutres(vue, e._id), 230000);
       assert.equal(await restantDe(e._id), 0);
+      // Sa dotation ne compte que ce qu'il a gardé : le total redevient l'argent à partager.
+      assert.equal(vue.lignes.find((l) => l.professeurId === e._id).dotation, 30000);
+      assert.equal(vue.lignes.reduce((s, l) => s + l.dotation, 0), vue.aPartager);
+      const synthese = (await appeler('GET', '/api/synthese?annee=2027')).json();
+      assert.equal(synthese.totaux.dotation, synthese.repartition.aPartager);
 
       await depenser(e._id, 2000, '2027-10-15');
       vue = (await appeler('GET', '/api/annees/2027')).json();

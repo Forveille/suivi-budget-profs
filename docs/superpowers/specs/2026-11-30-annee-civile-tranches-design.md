@@ -356,8 +356,10 @@ Décidé avec le gestionnaire le 30 novembre 2026.
   change pas, elle met le professeur parti en négatif, visible dans la vue
   d'ensemble.
 - Un reste négatif ne retire rien à la tranche 2 : rien n'est reversé.
-- Le professeur parti finit l'année à 0 € (restant = dotation − dépenses −
-  reversé) et ne reporte donc rien.
+- Le professeur parti finit l'année à 0 € : sa dotation ne compte que ce qu'il a
+  gardé (tranche 1 − reversé), si bien que le total des dotations reste égal à
+  l'argent à partager. Affichage : « 600,00 € (1 200,00 € dont 600,00 €
+  reversés à la tranche 2) ».
 - Seule l'année courante est concernée ; les années passées ne bougent pas.
 - Réactivé, le professeur retrouve son reste (`reverse` vidé, journalisé).
 - Affichage : « 1 400,00 € + 150,00 € reversés par Paul Durand » partout où

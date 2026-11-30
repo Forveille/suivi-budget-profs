@@ -109,10 +109,13 @@ export function sansDotation(ligne) {
   return !ligne || ligne.dotation === 0;
 }
 
-/** « 750,00 € dont 150,00 € reversés à la tranche 2 » : le reste d'un professeur parti n'est dit que s'il existe. */
+/**
+ * « 600,00 € (750,00 € dont 150,00 € reversés à la tranche 2) » : la dotation d'un professeur parti
+ * ne compte que ce qu'il a gardé ; le détail n'est dit que s'il a reversé quelque chose.
+ */
 export function decrireDotation({ dotation, reverse = 0 }) {
   const total = `${enEuros(dotation)} €`;
-  return reverse ? `${total} dont ${enEuros(reverse)} € reversés à la tranche 2` : total;
+  return reverse ? `${total} (${enEuros(dotation + reverse)} € dont ${enEuros(reverse)} € reversés à la tranche 2)` : total;
 }
 
 /** Le montant saisi (en euros) dépasse-t-il le restant (en centimes) ? Une saisie vide ou illisible n'avertit pas. */

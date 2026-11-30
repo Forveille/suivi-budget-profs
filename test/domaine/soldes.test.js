@@ -53,12 +53,10 @@ test('enrichirDotations : une année sans fiche donne des parts à 0', () => {
   assert.equal(repartitions.get('2026').complete, false);
 });
 
-test('le montant reversé à la tranche 2 sort du restant', () => {
+test('le montant reversé à la tranche 2 sort de la dotation : le professeur parti ne garde que le reste', () => {
   const dotations = [{ ...dot('2026', 75000), reverse: 15000 }];
   const soldes = calculerSoldes(dotations, [dep('2026', 60000)]);
-  assert.equal(soldes['2026'].reverse, 15000);
-  assert.equal(soldes['2026'].dotation, 75000);
-  assert.equal(soldes['2026'].restant, 0);
+  assert.deepEqual(soldes['2026'], { annee: '2026', tranche1: 75000, tranche2: 0, dotation: 60000, depense: 60000, reverse: 15000, restant: 0 });
 });
 
 test('une dépense arrivée après le reversement met le professeur parti en négatif', () => {

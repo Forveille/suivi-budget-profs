@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { ecartEffectifs, libelleEnveloppe2, libellesMotif, lireEffectif, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
+import { decrireDotation, ecartEffectifs, libelleEnveloppe2, libellesMotif, lireEffectif, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -311,7 +311,7 @@ function ligneDotation(ligne) {
     cellule(tranche2),
     creer('td', {}, euros(vueAnnee.complete ? ligne.part1 : null)),
     creer('td', {}, euros(vueAnnee.complete ? ligne.part2 : null)),
-    creer('td', {}, `${enEuros(ligne.dotation)} €`),
+    creer('td', {}, decrireDotation(ligne)),
   );
   return { tr, ligne, tranche1, tranche2 };
 }

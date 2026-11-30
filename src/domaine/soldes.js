@@ -47,10 +47,11 @@ export function calculerSoldes(dotations, depenses) {
     const tranche1 = dotationAnnee?.part1 ?? 0;
     const tranche2 = dotationAnnee?.part2 ?? 0;
     const depense = depenseParAnnee.get(annee) ?? 0;
-    // Reste reversé à la tranche 2 au départ du professeur : il ne lui appartient plus.
+    // Reste reversé à la tranche 2 au départ du professeur : il ne lui appartient plus, sa dotation
+    // ne compte que ce qu'il a gardé (sinon ce montant serait compté chez lui et chez les autres).
     const reverse = dotationAnnee?.reverse ?? 0;
-    const dotation = tranche1 + tranche2;
-    return [annee, { annee, tranche1, tranche2, dotation, depense, reverse, restant: dotation - depense - reverse }];
+    const dotation = tranche1 + tranche2 - reverse;
+    return [annee, { annee, tranche1, tranche2, dotation, depense, reverse, restant: dotation - depense }];
   }));
 }
 
