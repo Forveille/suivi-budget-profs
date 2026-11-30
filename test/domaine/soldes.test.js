@@ -9,7 +9,7 @@ const dep = (annee, montant) => ({ annee, montant });
 test('restant = dotation - dépenses, sans report', () => {
   const soldes = calculerSoldes([dot('2026', 50000)], [dep('2026', 30000), dep('2026', 4890)]);
   assert.deepEqual(soldes['2026'], {
-    annee: '2026', tranche1: 50000, tranche2: 0, report: 0, dotation: 50000, depense: 34890, restant: 15110,
+    annee: '2026', tranche1: 50000, tranche2: 0, report: 0, dotation: 50000, depense: 34890, reverse: 0, restant: 15110,
   });
 });
 
@@ -18,7 +18,7 @@ test('un report actif prend le restant réel de l’année précédente', () => 
   const soldes = calculerSoldes(dotations, [dep('2025', 45770)]);
   assert.equal(soldes['2025'].restant, 4230);
   assert.deepEqual(soldes['2026'], {
-    annee: '2026', tranche1: 50000, tranche2: 0, report: 4230, dotation: 54230, depense: 0, restant: 54230,
+    annee: '2026', tranche1: 50000, tranche2: 0, report: 4230, dotation: 54230, depense: 0, reverse: 0, restant: 54230,
   });
 });
 
@@ -68,7 +68,7 @@ test('reportActif sans dotation l’année précédente donne un report nul', ()
 test('une année sans dotation mais avec des dépenses donne une dotation nulle et un restant négatif', () => {
   const soldes = calculerSoldes([], [dep('2026', 700)]);
   assert.deepEqual(soldes['2026'], {
-    annee: '2026', tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 700, restant: -700,
+    annee: '2026', tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 700, reverse: 0, restant: -700,
   });
 });
 
@@ -105,7 +105,7 @@ test('un report négatif cascade sur deux niveaux', () => {
 test('une seule enveloppe : les deux tranches s’additionnent', () => {
   const soldes = calculerSoldes([dot('2027', 75000, false, 22361)], [dep('2027', 50000)]);
   assert.deepEqual(soldes['2027'], {
-    annee: '2027', tranche1: 75000, tranche2: 22361, report: 0, dotation: 97361, depense: 50000, restant: 47361,
+    annee: '2027', tranche1: 75000, tranche2: 22361, report: 0, dotation: 97361, depense: 50000, reverse: 0, restant: 47361,
   });
 });
 
@@ -124,4 +124,18 @@ test('enrichirDotations : une année sans fiche donne des parts à 0', () => {
   const { dotations, repartitions } = enrichirDotations([], [{ professeurId: 'a', annee: '2026', elevesTranche1: 25, elevesTranche2: null, reportActif: false }], ['a']);
   assert.deepEqual([dotations[0].part1, dotations[0].part2], [0, 0]);
   assert.equal(repartitions.get('2026').complete, false);
+});
+
+test('le montant reversé à la tranche 2 sort du restant, et le report suivant n’en garde rien', () => {
+  const dotations = [{ ...dot('2026', 75000), reverse: 15000 }, dot('2027', 0, true)];
+  const soldes = calculerSoldes(dotations, [dep('2026', 60000)]);
+  assert.equal(soldes['2026'].reverse, 15000);
+  assert.equal(soldes['2026'].dotation, 75000);
+  assert.equal(soldes['2026'].restant, 0);
+  assert.equal(soldes['2027'].report, 0);
+});
+
+test('une dépense arrivée après le reversement met le professeur parti en négatif', () => {
+  const soldes = calculerSoldes([{ ...dot('2026', 75000), reverse: 15000 }], [dep('2026', 60000), dep('2026', 2000)]);
+  assert.equal(soldes['2026'].restant, -2000);
 });

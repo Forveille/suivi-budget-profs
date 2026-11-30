@@ -150,6 +150,27 @@ describe('routes de la fiche d’année', () => {
     assert.equal(await db.collection('dotations').countDocuments(), 0);
   });
 
+  it('POST /api/annees/apercu ajoute à la tranche 2 le reste reversé par un professeur parti', async () => {
+    await remplirTranche1();
+    const parti = profs[4];
+    await db.collection('professeurs').updateOne({ _id: parti._id }, { $set: { actif: false } });
+    await db.collection('dotations').updateOne({ professeurId: parti._id, annee: '2027' }, { $set: { reverse: 50000 } });
+    const restants = profs.slice(0, 4);
+    const reponse = await appeler('POST', '/api/annees/apercu', {
+      annee: '2027',
+      elevesEcole: 140,
+      montantAlloueForce: null,
+      effectifs: restants.map((p) => ({ professeurId: p._id, elevesTranche1: p.t1, elevesTranche2: p.t2 })),
+    });
+    assert.equal(reponse.statusCode, 200);
+    const corps = reponse.json();
+    assert.equal(corps.enveloppe2, 140000);
+    assert.equal(corps.enveloppe2Totale, 190000);
+    assert.deepEqual(corps.reversements, [{ professeurId: parti._id, nom: parti.nom, prenom: parti.prenom, montant: 50000 }]);
+    const parts = corps.lignes.filter((l) => l.professeurId !== parti._id).map((l) => l.part2);
+    assert.equal(parts.reduce((x, y) => x + y, 0), 190000);
+  });
+
   it('POST /api/annees/apercu refuse un montant forcé sous l’administratif', async () => {
     const reponse = await appeler('POST', '/api/annees/apercu', { annee: '2027', elevesEcole: 140, montantAlloueForce: 1, effectifs: [] });
     assert.equal(reponse.statusCode, 400);

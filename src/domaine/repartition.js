@@ -49,7 +49,7 @@ function ordonner(dotations, ordre) {
 /**
  * Montants de l'année et parts de chaque professeur, tous dérivés des effectifs. Centimes.
  * @param {object | null} fiche fiche de l'année (`annees`)
- * @param {Array<{ professeurId: string, elevesTranche1: number | null, elevesTranche2: number | null }>} dotations
+ * @param {Array<{ professeurId: string, elevesTranche1: number | null, elevesTranche2: number | null, reverse?: number | null }>} dotations
  * @param {string[]} ordre identifiants des professeurs triés (nom, prénom, identifiant)
  */
 export function calculerRepartition(fiche, dotations, ordre) {
@@ -57,6 +57,11 @@ export function calculerRepartition(fiche, dotations, ordre) {
   const elevesTranche1Total = ordonnees.reduce((somme, d) => somme + effectif(d.elevesTranche1), 0);
   const elevesTranche2Total = ordonnees.reduce((somme, d) => somme + effectif(d.elevesTranche2), 0);
   const tranche2Repartie = elevesTranche2Total > 0;
+  // Reste figé d'un professeur parti (voir la désactivation) : il s'ajoute aux 25 % de la tranche 2.
+  const reversements = ordonnees
+    .filter((d) => (d.reverse ?? 0) > 0)
+    .map((d) => ({ professeurId: d.professeurId, montant: d.reverse }));
+  const reverse = reversements.reduce((somme, { montant }) => somme + montant, 0);
 
   if (!fiche || fiche.elevesEcole === null || fiche.elevesEcole === undefined) {
     return {
@@ -67,6 +72,9 @@ export function calculerRepartition(fiche, dotations, ordre) {
       aPartager: null,
       enveloppe1: null,
       enveloppe2: null,
+      reverse,
+      reversements,
+      enveloppe2Totale: null,
       elevesTranche1Total,
       elevesTranche2Total,
       tranche2Repartie,
@@ -83,9 +91,10 @@ export function calculerRepartition(fiche, dotations, ordre) {
   }
   const enveloppe1 = Math.floor((aPartager * fiche.partTranche1 + 50) / 100);
   const enveloppe2 = aPartager - enveloppe1;
+  const enveloppe2Totale = enveloppe2 + reverse;
 
   const parts1 = partagerAuProrata(enveloppe1, ordonnees.map((d) => ({ cle: d.professeurId, poids: effectif(d.elevesTranche1) })));
-  const parts2 = partagerAuProrata(enveloppe2, ordonnees.map((d) => ({ cle: d.professeurId, poids: effectif(d.elevesTranche2) })));
+  const parts2 = partagerAuProrata(enveloppe2Totale, ordonnees.map((d) => ({ cle: d.professeurId, poids: effectif(d.elevesTranche2) })));
 
   return {
     complete: true,
@@ -95,6 +104,9 @@ export function calculerRepartition(fiche, dotations, ordre) {
     aPartager,
     enveloppe1,
     enveloppe2,
+    reverse,
+    reversements,
+    enveloppe2Totale,
     elevesTranche1Total,
     elevesTranche2Total,
     tranche2Repartie,

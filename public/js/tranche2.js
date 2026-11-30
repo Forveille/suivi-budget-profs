@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { libellesMotif, lireEffectif, motifExige } from './calculs.js';
+import { libelleEnveloppe2, libellesMotif, lireEffectif, motifExige } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('tranche2', moi);
@@ -59,7 +59,7 @@ function dessinerApercu(apercu) {
   par('apercu-annee').replaceChildren(creer(
     'p',
     {},
-    `Enveloppe de la tranche 2 : ${euros(apercu.enveloppe2)}, partagée entre ${apercu.elevesTranche2Total} élèves. Total versé : ${euros(total)}.`,
+    `Enveloppe de la tranche 2 : ${libelleEnveloppe2(apercu.enveloppe2, apercu.reversements)}, partagée entre ${apercu.elevesTranche2Total} élèves. Total versé : ${euros(total)}.`,
   ));
   for (const { professeurId, part2 } of apercu.lignes) {
     const controle = controles.get(professeurId);
@@ -161,7 +161,7 @@ formulaire.addEventListener('form-submit', async () => {
   envoiEnCours = true;
   try {
     vue = await appel('PUT', `/api/annees/${encodeURIComponent(vue.annee)}/tranche2`, corps);
-    afficherMessage(`Tranche 2 de ${vue.annee} enregistrée : ${euros(vue.enveloppe2)} répartis.`, 'success');
+    afficherMessage(`Tranche 2 de ${vue.annee} enregistrée : ${euros(vue.enveloppe2Totale)} répartis.`, 'success');
     dessiner();
   } catch (erreur) {
     afficherErreur(erreur.message);

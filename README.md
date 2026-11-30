@@ -92,8 +92,11 @@ Un exemple, pour une école de 140 élèves :
    Les effectifs y sont préremplis avec ceux de janvier ; corrigez-les si besoin, vérifiez l'aperçu, puis **Valider la tranche 2**.
    Tant que cette validation n'est pas faite, les professeurs voient « Tranche 2 : en septembre ».
 4. **Arrivées et départs** : un professeur arrivé en septembre n'a que la tranche 2. **Désactiver** un professeur lui retire sa tranche 2
-   de l'année courante (sa tranche 1 et ses années passées ne bougent pas) : elle est repartagée entre les autres, et la fenêtre de confirmation l'annonce.
-   Le réactiver ne lui rend pas sa tranche 2 : ressaisissez son effectif dans **Administration**.
+   de l'année courante (ses années passées ne bougent pas) : elle est repartagée entre les autres. Ce qui lui reste de l'année
+   (tranche 1 + report − dépenses) est **reversé** : il s'ajoute aux 25 % de la tranche 2 et se partage aussi entre les autres
+   (« 1 400,00 € + 150,00 € reversés par … »). La fenêtre de confirmation annonce les deux montants. Le montant reversé est figé
+   à la désactivation : une facture saisie ensuite met le professeur parti en négatif, sans changer les parts des autres.
+   Le réactiver lui rend son reste, mais pas sa tranche 2 : ressaisissez son effectif dans **Administration**.
 5. **Corrections** : dans **Administration**, section **Année et dotations**, tout se corrige à tout moment (élèves de l'école, montant alloué, effectifs, report),
    sur l'année courante comme sur une année passée. Tous les montants se recalculent.
 

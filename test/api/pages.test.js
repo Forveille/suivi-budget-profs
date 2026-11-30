@@ -264,7 +264,7 @@ describe('montants du front (public/js/commun.js)', async () => {
 });
 
 describe('décisions des écrans d’amorçage et d’administration (public/js/calculs.js)', async () => {
-  const { anneeDu, versCentimes, lireEffectif, ecartEffectifs, libelleTranche2, phraseDesactivation, motifExige, libellesMotif } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const { anneeDu, versCentimes, lireEffectif, ecartEffectifs, libelleTranche2, phraseDesactivation, motifExige, libellesMotif, libelleEnveloppe2 } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
 
   it('l’année est l’année civile de la date', () => {
     assert.equal(anneeDu(new Date(2026, 0, 1)), '2026');
@@ -307,10 +307,25 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
     assert.equal(libelleTranche2('repartie', 22361), '223,61 €');
   });
 
-  it('phraseDesactivation : annonce le repartage de la tranche 2, rien sans tranche 2', () => {
-    assert.equal(phraseDesactivation(22361, 4), 'Sa tranche 2 de 223,61 € sera repartagée entre les 4 autres professeurs.');
-    assert.equal(phraseDesactivation(22361, 1), 'Sa tranche 2 de 223,61 € sera reversée à l’autre professeur.');
-    assert.equal(phraseDesactivation(0, 4), null);
+  it('phraseDesactivation : annonce le repartage de la tranche 2 et du reste, rien sans l’un ni l’autre', () => {
+    const n = (texte) => texte?.replace(/\s/g, ' ') ?? null;
+    assert.equal(n(phraseDesactivation(22361, 0, 4)), 'Sa tranche 2 de 223,61 € sera repartagée entre les 4 autres professeurs.');
+    assert.equal(n(phraseDesactivation(22361, 0, 1)), 'Sa tranche 2 de 223,61 € sera reversée à l’autre professeur.');
+    assert.equal(n(phraseDesactivation(0, 15000, 4)), 'Son reste de 150,00 € sera repartagé entre les 4 autres professeurs.');
+    assert.equal(n(phraseDesactivation(22361, 15000, 4)), 'Sa tranche 2 de 223,61 € et son reste de 150,00 € seront repartagés entre les 4 autres professeurs.');
+    assert.equal(n(phraseDesactivation(22361, 15000, 1)), 'Sa tranche 2 de 223,61 € et son reste de 150,00 € seront reversés à l’autre professeur.');
+    assert.equal(n(phraseDesactivation(0, 15000, 0)), 'Son reste de 150,00 € sera ajouté à la tranche 2, partagée en septembre entre les professeurs actifs.');
+    assert.equal(phraseDesactivation(0, 0, 4), null);
+  });
+
+  it('libelleEnveloppe2 : les 25 %, plus chaque reste reversé avec son auteur', () => {
+    const n = (texte) => texte.replace(/\s/g, ' ');
+    assert.equal(n(libelleEnveloppe2(140000, [])), '1 400,00 €');
+    assert.equal(n(libelleEnveloppe2(140000, [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }])), '1 400,00 € + 150,00 € reversés par Paul Durand');
+    assert.equal(
+      n(libelleEnveloppe2(140000, [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }, { prenom: 'Anne', nom: 'Roux', montant: 5000 }])),
+      '1 400,00 € + 150,00 € reversés par Paul Durand + 50,00 € reversés par Anne Roux',
+    );
   });
 
   it('motifExige : seulement si une valeur déjà saisie change, comme le serveur', () => {
@@ -399,6 +414,8 @@ describe('décisions de l’écran de saisie (public/js/calculs.js)', async () =
     const normalise = (texte) => texte.replace(/\s/g, ' ');
     assert.equal(normalise(decrireDotation({ dotation: 54230, report: 4230 })), '542,30 € dont 42,30 € reportés');
     assert.equal(normalise(decrireDotation({ dotation: 150000, report: 0 })), '1 500,00 €');
+    assert.equal(normalise(decrireDotation({ dotation: 75000, report: 0, reverse: 15000 })), '750,00 € dont 150,00 € reversés à la tranche 2');
+    assert.equal(normalise(decrireDotation({ dotation: 54230, report: 4230, reverse: 100 })), '542,30 € dont 42,30 € reportés et 1,00 € reversés à la tranche 2');
   });
 
   it('sansDotation : pas de ligne, ou une dotation nulle', () => {

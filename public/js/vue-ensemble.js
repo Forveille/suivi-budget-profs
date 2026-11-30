@@ -1,6 +1,6 @@
 import { appel, envoyerFormulaire } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { saisieEnEuros, champsModifies, decrireDotation, designerDepense, horsAnneeCourante, reportPeutChanger } from './calculs.js';
+import { saisieEnEuros, champsModifies, decrireDotation, designerDepense, horsAnneeCourante, libelleEnveloppe2, reportPeutChanger } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('vue-ensemble', moi);
@@ -144,7 +144,8 @@ function dessiner() {
   }
   const { lignes, totaux, repartition } = synthese;
   if (repartition?.complete) {
-    const tranche2 = repartition.tranche2Repartie ? euros(repartition.enveloppe2) : `${euros(repartition.enveloppe2)}, répartie en septembre`;
+    const enveloppe2 = libelleEnveloppe2(repartition.enveloppe2, repartition.reversements ?? []);
+    const tranche2 = repartition.tranche2Repartie ? enveloppe2 : `${enveloppe2}, répartie en septembre`;
     par('bandeau-annee').append(creer(
       'p',
       { class: 'aide' },

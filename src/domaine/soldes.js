@@ -56,6 +56,8 @@ export function calculerSoldes(dotations, depenses) {
     const tranche1 = dotationAnnee?.part1 ?? 0;
     const tranche2 = dotationAnnee?.part2 ?? 0;
     const depense = depenseParAnnee.get(annee) ?? 0;
+    // Reste reversé à la tranche 2 au départ du professeur : il ne lui appartient plus.
+    const reverse = dotationAnnee?.reverse ?? 0;
 
     let report = 0;
     if (dotationAnnee?.reportActif && profondeur < PROFONDEUR_MAX) {
@@ -64,7 +66,7 @@ export function calculerSoldes(dotations, depenses) {
     }
 
     const dotation = tranche1 + tranche2 + report;
-    const solde = { annee, tranche1, tranche2, report, dotation, depense, restant: dotation - depense };
+    const solde = { annee, tranche1, tranche2, report, dotation, depense, reverse, restant: dotation - depense - reverse };
     soldes.set(annee, solde);
     return solde;
   }

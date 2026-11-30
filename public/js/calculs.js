@@ -68,13 +68,32 @@ export function libellesMotif(exige, aideParDefaut) {
     : { label: 'Motif', aide: aideParDefaut };
 }
 
-/** L'effet d'une désactivation sur la tranche 2, annoncé avant confirmation ; `null` s'il n'en a pas. */
-export function phraseDesactivation(part2, autres) {
-  if (!part2) return null;
-  const montant = `${enEuros(part2)} €`;
-  return autres === 1
-    ? `Sa tranche 2 de ${montant} sera reversée à l’autre professeur.`
-    : `Sa tranche 2 de ${montant} sera repartagée entre les ${autres} autres professeurs.`;
+/**
+ * L'effet d'une désactivation, annoncé avant confirmation : sa tranche 2 et son reste de l'année
+ * rejoignent la tranche 2 des autres. `null` s'il n'a ni l'un ni l'autre.
+ * @param {number} part2 sa part de tranche 2 (centimes)
+ * @param {number} reste ce qui lui reste hors tranche 2 (centimes, jamais négatif)
+ * @param {number} autres professeurs actifs qui ont déjà une tranche 2
+ */
+export function phraseDesactivation(part2, reste, autres) {
+  const sujets = [];
+  if (part2) sujets.push(`sa tranche 2 de ${enEuros(part2)} €`);
+  if (reste) sujets.push(`son reste de ${enEuros(reste)} €`);
+  if (sujets.length === 0) return null;
+  const sujet = sujets.join(' et ');
+  const debut = sujet[0].toUpperCase() + sujet.slice(1);
+  // Accord : « tranche » au féminin, « reste » au masculin, les deux ensemble au pluriel.
+  const accord = sujets.length === 2 ? 's' : part2 ? 'e' : '';
+  const verbe = sujets.length === 2 ? 'seront' : 'sera';
+  if (autres === 0) return `${debut} ${verbe} ajouté${accord} à la tranche 2, partagée en septembre entre les professeurs actifs.`;
+  if (autres === 1) return `${debut} ${verbe} reversé${accord} à l’autre professeur.`;
+  return `${debut} ${verbe} repartagé${accord} entre les ${autres} autres professeurs.`;
+}
+
+/** « 1 400,00 € + 150,00 € reversés par Paul Durand » : les 25 %, puis chaque reste d'un professeur parti. */
+export function libelleEnveloppe2(enveloppe2, reversements) {
+  const ajouts = reversements.map(({ prenom, nom, montant }) => ` + ${enEuros(montant)} € reversés par ${prenom} ${nom}`);
+  return `${enEuros(enveloppe2)} €${ajouts.join('')}`;
 }
 
 // ---------------------------------------------------------------- Écran de saisie d'une dépense
@@ -90,10 +109,16 @@ export function sansDotation(ligne) {
   return !ligne || ligne.dotation === 0;
 }
 
-/** « 542,30 € dont 42,30 € reportés » ; la part reportée n'est dite que lorsqu'elle existe. */
-export function decrireDotation({ dotation, report }) {
+/**
+ * « 542,30 € dont 42,30 € reportés » ; la part reportée, et le reste reversé à la tranche 2 par un
+ * professeur parti, ne sont dits que lorsqu'ils existent.
+ */
+export function decrireDotation({ dotation, report, reverse = 0 }) {
+  const details = [];
+  if (report) details.push(`${enEuros(report)} € reportés`);
+  if (reverse) details.push(`${enEuros(reverse)} € reversés à la tranche 2`);
   const total = `${enEuros(dotation)} €`;
-  return report === 0 ? total : `${total} dont ${enEuros(report)} € reportés`;
+  return details.length === 0 ? total : `${total} dont ${details.join(' et ')}`;
 }
 
 /** Le montant saisi (en euros) dépasse-t-il le restant (en centimes) ? Une saisie vide ou illisible n'avertit pas. */

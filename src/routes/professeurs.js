@@ -5,6 +5,7 @@ import {
   normaliserIdentifiant,
 } from '../domaine/authentification.js';
 import { erreurConflit, erreurIntrouvable, erreurValidation } from '../erreurs.js';
+import { chargerCalculs, soldesDe } from './chargement.js';
 
 /** Sans 0/O, 1/l/I : le gestionnaire recopie ce mot de passe sur un papier. */
 const ALPHABET_MOT_DE_PASSE = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
@@ -52,17 +53,33 @@ const vueProfesseur = (professeur, compte) => ({
  */
 export async function routesProfesseurs(api, { obtenirDepots }) {
   /**
-   * Un professeur qui part ne reçoit pas de tranche 2 : son effectif de septembre est vidé sur
-   * l'année courante seulement (journalisé), et l'enveloppe se repartage entre les autres.
-   * Sa tranche 1 et ses années passées ne bougent pas.
+   * Un professeur qui part ne reçoit pas de tranche 2, et son reste de l'année courante (tranche 1
+   * + report − dépenses) est reversé à la tranche 2 des autres. Le montant est figé ici (champ
+   * `reverse`, journalisé) : une dépense saisie ensuite ne le change plus. Un reste négatif ne
+   * reverse rien. Ses années passées ne bougent pas.
    */
-  async function retirerTranche2(professeurId) {
+  async function sortirDeLaTranche2(professeurId) {
+    const depots = obtenirDepots();
+    const anneeCourante = (await depots.parametres.lire())?.anneeCourante;
+    if (!anneeCourante) return;
+    const dotation = await depots.dotations.parProfesseurEtAnnee(professeurId, anneeCourante);
+    if (!dotation) return;
+    const solde = soldesDe(await chargerCalculs(depots), professeurId)[anneeCourante];
+    const reste = solde ? solde.restant - solde.tranche2 : 0;
+    const champs = {};
+    if ((dotation.elevesTranche2 ?? null) !== null) champs.elevesTranche2 = null;
+    if (reste > 0) champs.reverse = reste;
+    if (Object.keys(champs).length > 0) await depots.dotations.modifier(professeurId, anneeCourante, champs, 'désactivation');
+  }
+
+  /** Réactivé, le professeur retrouve son reste de l'année courante (sa tranche 2 reste à saisir). */
+  async function rendreLeReste(professeurId) {
     const { dotations, parametres } = obtenirDepots();
     const anneeCourante = (await parametres.lire())?.anneeCourante;
     if (!anneeCourante) return;
     const dotation = await dotations.parProfesseurEtAnnee(professeurId, anneeCourante);
-    if ((dotation?.elevesTranche2 ?? null) === null) return;
-    await dotations.modifier(professeurId, anneeCourante, { elevesTranche2: null }, 'désactivation');
+    if ((dotation?.reverse ?? null) === null) return;
+    await dotations.modifier(professeurId, anneeCourante, { reverse: null }, 'réactivation');
   }
 
   async function professeurExistant(id) {
@@ -97,7 +114,8 @@ export async function routesProfesseurs(api, { obtenirDepots }) {
       champs.actif = corps.actif;
     }
     const modifie = Object.keys(champs).length > 0 ? await professeurs.modifier(professeur._id, champs) : professeur;
-    if (champs.actif === false && professeur.actif !== false) await retirerTranche2(professeur._id);
+    if (champs.actif === false && professeur.actif !== false) await sortirDeLaTranche2(professeur._id);
+    if (champs.actif === true && professeur.actif === false) await rendreLeReste(professeur._id);
     let compte = await comptes.parProfesseurId(professeur._id);
     if (compte && champs.actif !== undefined) {
       compte = await comptes.modifier(compte._id, { actif: champs.actif });

@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { ecartEffectifs, libellesMotif, lireEffectif, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
+import { ecartEffectifs, libelleEnveloppe2, libellesMotif, lireEffectif, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -188,13 +188,13 @@ async function demanderDesactivation(professeur) {
   par('desactivation-texte').textContent = `Désactiver ${professeur.prenom} ${professeur.nom} ?${consequence}`;
   par('desactivation-tranche2').textContent = '';
   ouvrir(modalDesactivation);
-  // Sa tranche 2 de l'année courante sera repartagée : on l'annonce avant la confirmation.
+  // Sa tranche 2 et son reste de l'année courante seront repartagés : on l'annonce avant la confirmation.
   if (!anneeCourante) return;
   try {
     const vue = await appel('GET', `/api/annees/${encodeURIComponent(anneeCourante)}`);
     const sienne = vue.lignes.find((ligne) => ligne.professeurId === professeur._id);
     const autres = vue.lignes.filter((ligne) => ligne.professeurId !== professeur._id && ligne.actif && ligne.elevesTranche2 > 0).length;
-    if (professeurADesactiver === professeur) par('desactivation-tranche2').textContent = phraseDesactivation(sienne?.part2 ?? 0, autres) ?? '';
+    if (professeurADesactiver === professeur) par('desactivation-tranche2').textContent = phraseDesactivation(sienne?.part2 ?? 0, sienne?.resteAReverser ?? 0, autres) ?? '';
   } catch {
     // L'annonce est un confort : la désactivation reste possible sans elle.
   }
@@ -279,7 +279,8 @@ function dessinerDetail() {
   ajouter('Administratif', euros(v.administratif));
   ajouter('À partager', euros(v.aPartager));
   ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
-  ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? euros(v.enveloppe2) : `${euros(v.enveloppe2)}, non répartie`);
+  const enveloppe2 = v.enveloppe2 === null ? euros(null) : libelleEnveloppe2(v.enveloppe2, v.reversements);
+  ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? enveloppe2 : `${enveloppe2}, non répartie`);
   const contenu = [liste];
   const ecart = ecartEffectifs(v.elevesTranche1Total, v.elevesEcole);
   if (ecart) contenu.push(creer('mg-message', { variant: 'warning' }, `Tranche 1 : ${ecart}.`));

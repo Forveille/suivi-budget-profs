@@ -342,3 +342,27 @@ commanditaire a confirmé que ces essais peuvent être effacés.
 - Les mises à jour de `docs/points-reportes.md` qui deviennent caduques.
 - La présentation précise des tableaux, avec le design system MGDIS et les
   règles d'accessibilité déjà suivies par le projet.
+
+## Ajout : le reste d'un professeur qui part rejoint la tranche 2
+
+Décidé avec le gestionnaire le 30 novembre 2026.
+
+- À la désactivation, le reste de l'année courante du professeur (tranche 1 +
+  report − dépenses, sa tranche 2 étant retirée) est **reversé** : il s'ajoute
+  aux 25 % de la tranche 2 et se partage entre les professeurs actifs, au
+  prorata de leurs élèves de septembre.
+- Le montant est **figé** à la désactivation (champ `reverse` de la dotation,
+  journalisé avec le motif « désactivation ») : une dépense saisie ensuite ne le
+  change pas, elle met le professeur parti en négatif, visible dans la vue
+  d'ensemble.
+- Un reste négatif ne retire rien à la tranche 2 : rien n'est reversé.
+- Le professeur parti finit l'année à 0 € (restant = dotation − dépenses −
+  reversé) et ne reporte donc rien.
+- Seule l'année courante est concernée ; les années passées ne bougent pas.
+- Réactivé, le professeur retrouve son reste (`reverse` vidé, journalisé).
+- Affichage : « 1 400,00 € + 150,00 € reversés par Paul Durand » partout où
+  l'enveloppe de la tranche 2 est montrée ; la confirmation de désactivation
+  annonce le montant reversé.
+
+Approches écartées : recalculer le reste en continu (une facture tardive ferait
+baisser après coup des parts déjà annoncées aux professeurs).

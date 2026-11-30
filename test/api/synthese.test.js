@@ -175,7 +175,7 @@ describe('route de synthèse', () => {
     await creerProfesseur('Durand');
     const reponse = await synthese('');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { annee: null, repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: null, repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, reverse: 0, reversements: [], enveloppe2Totale: null, tranche2Repartie: false }, lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese?annee=toto rend 400 avec details', async () => {
@@ -196,7 +196,7 @@ describe('route de synthèse', () => {
     await doter(parti, '2026', 50000);
     const reponse = await synthese('?annee=2031');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { annee: '2031', repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: '2031', repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, reverse: 0, reversements: [], enveloppe2Totale: null, tranche2Repartie: false }, lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese sur une année sans donnée garde les professeurs actifs à zéro', async () => {
@@ -206,7 +206,7 @@ describe('route de synthèse', () => {
     assert.equal(lignes.length, 1);
     assert.deepEqual(
       { ...lignes[0], professeurId: undefined },
-      { professeurId: undefined, nom: 'Durand', prenom: 'Anne', actif: true, tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0, depenses: [] },
+      { professeurId: undefined, nom: 'Durand', prenom: 'Anne', actif: true, tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, reverse: 0, restant: 0, depenses: [] },
     );
     assert.deepEqual(totaux, { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 });
   });
@@ -218,7 +218,7 @@ describe('route de synthèse', () => {
     await dotations.enregistrer({ professeurId: durand._id, annee: '2027', elevesTranche1: 100, elevesTranche2: 23, reportActif: false });
     await dotations.enregistrer({ professeurId: martin._id, annee: '2027', elevesTranche1: 40, elevesTranche2: 121, reportActif: false });
     const corps = (await synthese('?annee=2027')).json();
-    assert.deepEqual(corps.repartition, { complete: true, montantAlloue: 735000, administratif: 175000, aPartager: 560000, enveloppe1: 420000, enveloppe2: 140000, tranche2Repartie: true });
+    assert.deepEqual(corps.repartition, { complete: true, montantAlloue: 735000, administratif: 175000, aPartager: 560000, enveloppe1: 420000, enveloppe2: 140000, reverse: 0, reversements: [], enveloppe2Totale: 140000, tranche2Repartie: true });
     assert.deepEqual(corps.lignes.map((l) => [l.tranche1, l.tranche2, l.dotation]), [[300000, 22361, 322361], [120000, 117639, 237639]]);
     assert.deepEqual([corps.totaux.tranche1, corps.totaux.tranche2, corps.totaux.dotation], [420000, 140000, 560000]);
   });
