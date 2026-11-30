@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="logo-jmb.png">
+  <title>Tranche 2 – Compte scolaire et extra-scolaire de l'école JMB</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
+  <link rel="stylesheet" href="commun.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.esm.js"></script>
+</head>
+<body>
+  <mg-app-header>
+    <img slot="logo" class="logo-entete" src="logo-jmb.png" alt="">
+    <span slot="header-title">Compte scolaire et extra-scolaire de l'école JMB</span>
+    <div slot="header-right" class="identite" id="identite"></div>
+  </mg-app-header>
+  <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
+  <main class="page" id="contenu">
+    <h1>Tranche 2 (septembre)</h1>
+    <div class="messages" id="messages" role="alert"></div>
+    <p id="introduction"></p>
+    <div id="apercu-annee" aria-live="polite"></div>
+    <div id="table-tranche2"></div>
+    <mg-form label-on-top id="formulaire-tranche2" identifier="formulaire-tranche2">
+      <mg-input-text identifier="motif" label="Motif" help-text="Demandé seulement si un effectif de septembre déjà enregistré change."></mg-input-text>
+      <mg-button slot="actions" type="submit">Valider la tranche 2</mg-button>
+    </mg-form>
+  </main>
+
+  <script type="module" src="js/tranche2.js"></script>
+</body>
+</html>

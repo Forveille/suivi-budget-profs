@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherNavigation, creer, enEuros, exigerRole } from './commun.js';
-import { anneesProposees, decrireDotation, lienDocument, restantEnAlerte, salutation, sansDotation } from './calculs.js';
+import { anneesProposees, decrireDotation, libelleTranche2, lienDocument, restantEnAlerte, salutation, sansDotation } from './calculs.js';
 
 const moi = await exigerRole('professeur');
 afficherNavigation('mon-espace', moi);
@@ -22,7 +22,9 @@ function encartSolde() {
   const restant = creer('p', { class: 'solde__restant' }, 'Restant : ');
   restant.append(restantEnAlerte(espace.restant) ? creer('span', { class: 'solde__alerte' }, euros(espace.restant)) : document.createTextNode(euros(espace.restant)));
   carte.append(
-    creer('p', {}, sansDotation(espace) ? 'Aucune dotation enregistrée pour cette année.' : `Dotation : ${decrireDotation(espace)}`),
+    creer('p', {}, `Tranche 1 (janvier) : ${libelleTranche2(espace.tranche1Etat, espace.tranche1)}`),
+    creer('p', {}, `Tranche 2 (septembre) : ${libelleTranche2(espace.tranche2Etat, espace.tranche2)}`),
+    creer('p', {}, sansDotation(espace) ? 'Aucune dotation enregistrée pour cette année.' : `Dotation de l’année : ${decrireDotation(espace)}`),
     creer('p', {}, `Déjà dépensé : ${euros(espace.depense)}`),
     restant,
   );
@@ -45,7 +47,7 @@ function ligneDepense(depense) {
 function tableDepenses() {
   const conteneur = creer('mg-table', { 'full-width': '' });
   const table = creer('table');
-  table.append(creer('caption', {}, `Mes dépenses de l’année ${espace.anneeScolaire}`));
+  table.append(creer('caption', {}, `Mes dépenses de l’année ${espace.annee}`));
   const entete = creer('tr');
   for (const titre of ['Date', 'Libellé', 'Montant', 'Justificatif']) entete.append(creer('th', { scope: 'col' }, titre));
   const enTete = creer('thead');
@@ -98,13 +100,13 @@ async function charger(annee) {
 
 /** mg-input-select exige ses éléments dès l'insertion : on ne le crée qu'une fois les années connues. */
 function creerSelecteur() {
-  selecteurAnnee = creer('mg-input-select', { identifier: 'annee', label: 'Année scolaire', 'label-on-top': '' });
-  selecteurAnnee.items = anneesProposees(espace.annees, espace.anneeScolaire).map((annee) => ({ title: annee, value: annee }));
-  selecteurAnnee.value = espace.anneeScolaire;
+  selecteurAnnee = creer('mg-input-select', { identifier: 'annee', label: 'Année', 'label-on-top': '' });
+  selecteurAnnee.items = anneesProposees(espace.annees, espace.annee).map((annee) => ({ title: annee, value: annee }));
+  selecteurAnnee.value = espace.annee;
   selecteurAnnee.addEventListener('value-change', (evenement) => {
     // À l'initialisation, mg-input-select émet un événement sans valeur : on l'ignore.
     const annee = evenement.detail;
-    if (!annee || annee === espace?.anneeScolaire) return;
+    if (!annee || annee === espace?.annee) return;
     charger(annee).catch((erreur) => afficherErreur(erreur.message));
   });
   par('zone-annee').append(selecteurAnnee);

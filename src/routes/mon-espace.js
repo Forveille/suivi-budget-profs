@@ -1,8 +1,23 @@
 import { estAnneeValide } from '../domaine/annees.js';
-import { calculerSoldes } from '../domaine/soldes.js';
 import { erreurIntrouvable, erreurValidation } from '../erreurs.js';
+import { chargerCalculs, soldesDe } from './chargement.js';
 
-const SOLDE_VIDE = { montantInitial: 0, report: 0, dotation: 0, depense: 0, restant: 0 };
+const SOLDE_VIDE = { tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0 };
+
+/**
+ * Où en sont les tranches de l'année : « à saisir » tant que l'école n'a pas ses élèves, « non répartie »
+ * tant qu'aucun effectif n'est saisi ;
+ * la tranche 2 non répartie s'annonce « en septembre » sur l'année courante seulement.
+ */
+function etatsDesTranches(repartition, annee, anneeCourante) {
+  if (!repartition?.complete) return { tranche1Etat: 'a-saisir', tranche2Etat: 'a-saisir' };
+  let tranche2Etat = 'non-repartie';
+  if (repartition.tranche2Repartie) tranche2Etat = 'repartie';
+  else if (annee === anneeCourante) tranche2Etat = 'en-septembre';
+  // Sans aucun effectif de janvier, l'enveloppe 1 n'est versée à personne : « non répartie », pas 0 €.
+  const tranche1Etat = repartition.elevesTranche1Total > 0 ? 'repartie' : 'non-repartie';
+  return { tranche1Etat, tranche2Etat };
+}
 
 /** Un seul refus pour le justificatif : inconnu, mal formé, sans fichier ou appartenant à un collègue. */
 const MESSAGE_JUSTIFICATIF_INTROUVABLE = 'Ce justificatif n’existe pas.';
@@ -11,7 +26,7 @@ const MESSAGE_JUSTIFICATIF_INTROUVABLE = 'Ce justificatif n’existe pas.';
  * Vue d'une dépense pour son propriétaire : ni le chemin disque du justificatif,
  * ni l'identifiant du professeur, qui n'apprendraient rien à qui a le droit de lire.
  * Cette vue est volontairement dupliquée, comme celle de `synthese.js` (sans `professeurId`)
- * et celle de `depenses.js` (la seule à exposer `professeurId` et `anneeScolaire`) : trois
+ * et celle de `depenses.js` (la seule à exposer `professeurId` et `annee`) : trois
  * frontières indépendantes, pour qu'élargir l'une n'élargisse jamais l'espace professeur.
  */
 function vueDepense(depense) {
@@ -38,32 +53,33 @@ export async function routesMonEspace(api, { obtenirDepots, stockage }) {
   };
 
   api.get('/mon-espace', async (requete) => {
-    const { dotations, depenses, parametres } = obtenirDepots();
+    const depots = obtenirDepots();
     const professeur = await professeurDeLaSession(requete);
+    const anneeCourante = (await depots.parametres.lire())?.anneeCourante ?? null;
 
     let { annee } = requete.query ?? {};
     if (annee === undefined) {
-      annee = (await parametres.lire())?.anneeScolaireCourante ?? null;
+      annee = anneeCourante;
     } else if (!estAnneeValide(annee)) {
-      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
+      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
 
-    // Toute son histoire, et la sienne seule : le report d'une année est le restant
-    // réel de la précédente, récursivement, donc une seule année ne suffirait pas.
-    const [sesDotations, sesDepenses] = await Promise.all([
-      dotations.listerParProfesseur(professeur._id),
-      depenses.listerParProfesseur(professeur._id),
-    ]);
-    const soldes = calculerSoldes(sesDotations, sesDepenses);
+    // Le partage dépend des effectifs de tous ses collègues et le report de toute son histoire :
+    // on charge tout, mais seuls SES montants sortent de cette route (ni effectifs, ni parts d'autrui).
+    const calculs = await chargerCalculs(depots);
+    const soldes = soldesDe(calculs, professeur._id);
     const solde = soldes[annee] ?? SOLDE_VIDE;
-    const depensesAnnee = sesDepenses
-      .filter((depense) => depense.anneeScolaire === annee)
+    const depensesAnnee = calculs.depenses
+      .filter((depense) => depense.professeurId === professeur._id)
+      .filter((depense) => depense.annee === annee)
       .sort((a, b) => a.date.localeCompare(b.date));
 
     return {
-      anneeScolaire: annee,
+      annee: annee,
       professeur: { nom: professeur.nom, prenom: professeur.prenom },
-      montantInitial: solde.montantInitial,
+      tranche1: solde.tranche1,
+      tranche2: solde.tranche2,
+      ...etatsDesTranches(calculs.repartitions.get(annee), annee, anneeCourante),
       report: solde.report,
       dotation: solde.dotation,
       depense: solde.depense,

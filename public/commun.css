@@ -6,6 +6,11 @@ body {
   color: var(--mg-b-color-dark);
 }
 
+.logo-entete {
+  height: var(--mg-b-size-40);
+  width: auto;
+}
+
 .identite {
   display: flex;
   align-items: center;
@@ -149,4 +154,16 @@ mg-table::part(restant-negatif) {
 
 .page > .aide {
   margin-top: var(--mg-b-size-24);
+}
+
+/* Détail du calcul de l'année : libellés et montants alignés sur deux colonnes. */
+.detail-annee {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: var(--mg-b-size-4) var(--mg-b-size-16);
+  margin: var(--mg-b-size-16) 0;
+}
+
+.detail-annee dd {
+  margin: 0;
 }

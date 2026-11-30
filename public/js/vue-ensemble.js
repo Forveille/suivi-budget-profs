@@ -121,9 +121,9 @@ function lignesProfesseur(ligne) {
   const principale = creer('tr');
   const nom = cellule(nomComplet(ligne));
   if (!ligne.actif) nom.append(' (inactif)');
-  principale.append(nom, cellule(decrireDotation(ligne)), cellule(euros(ligne.depense)), celluleRestant(ligne.restant));
+  principale.append(nom, cellule(euros(ligne.tranche1)), cellule(euros(ligne.tranche2)), cellule(decrireDotation(ligne)), cellule(euros(ligne.depense)), celluleRestant(ligne.restant));
   const detail = creer('tr');
-  const celluleDetail = creer('td', { colspan: '4' });
+  const celluleDetail = creer('td', { colspan: '6' });
   celluleDetail.append(detailDepenses(ligne));
   detail.append(celluleDetail);
   return [principale, detail];
@@ -135,14 +135,22 @@ function dessiner() {
     zoneSynthese.replaceChildren();
     return;
   }
-  if (horsAnneeCourante(synthese.anneeScolaire, anneeCourante)) {
+  if (horsAnneeCourante(synthese.annee, anneeCourante)) {
     par('bandeau-annee').append(creer(
       'mg-message',
       { variant: 'warning' },
-      `Vous consultez l’année ${synthese.anneeScolaire}, qui n’est pas l’année courante (${anneeCourante}) : toute correction porte sur le passé.`,
+      `Vous consultez l’année ${synthese.annee}, qui n’est pas l’année courante (${anneeCourante}) : toute correction porte sur le passé.`,
     ));
   }
-  const { lignes, totaux } = synthese;
+  const { lignes, totaux, repartition } = synthese;
+  if (repartition?.complete) {
+    const tranche2 = repartition.tranche2Repartie ? euros(repartition.enveloppe2) : `${euros(repartition.enveloppe2)}, répartie en septembre`;
+    par('bandeau-annee').append(creer(
+      'p',
+      { class: 'aide' },
+      `Montant alloué : ${euros(repartition.montantAlloue)}, dont ${euros(repartition.administratif)} d’administratif. À partager : ${euros(repartition.aPartager)}, soit ${euros(repartition.enveloppe1)} en tranche 1 et ${tranche2} en tranche 2.`,
+    ));
+  }
   if (lignes.length === 0) {
     zoneSynthese.replaceChildren(creer('p', {}, 'Aucune dotation ni dépense sur cette année.'));
     return;
@@ -150,13 +158,15 @@ function dessiner() {
   const pied = creer('tr');
   pied.append(
     creer('th', { scope: 'row' }, 'Total'),
+    cellule(euros(totaux.tranche1)),
+    cellule(euros(totaux.tranche2)),
     cellule(euros(totaux.dotation)),
     cellule(euros(totaux.depense)),
     celluleRestant(totaux.restant),
   );
   zoneSynthese.replaceChildren(construireTable(
-    `Dotations, dépenses et restants de l’année ${synthese.anneeScolaire}`,
-    ['Professeur', 'Dotation', 'Dépensé', 'Restant'],
+    `Dotations, dépenses et restants de l’année ${synthese.annee}`,
+    ['Professeur', 'Tranche 1', 'Tranche 2', 'Dotation', 'Dépensé', 'Restant'],
     lignes.flatMap(lignesProfesseur),
     pied,
   ));
@@ -201,10 +211,10 @@ async function terminerEcriture(succes, anneesTouchees) {
 // ---------------------------------------------------------------- Modifier
 
 function demanderModification(ligne, depense) {
-  cible = { ligne, depense, anneeScolaire: synthese.anneeScolaire };
+  cible = { ligne, depense, annee: synthese.annee };
   par('modification-pour').textContent = `Dépense « ${depense.libelle} » de ${nomComplet(ligne)}, ${euros(depense.montant)}.`;
   par('messages-modification').replaceChildren();
-  selecteurModifAnnee.value = synthese.anneeScolaire;
+  selecteurModifAnnee.value = synthese.annee;
   selecteurModifProfesseur.value = ligne.professeurId;
   champDate.value = depense.date;
   champLibelle.value = depense.libelle;
@@ -218,16 +228,16 @@ par('annuler-modification').addEventListener('click', () => fermer(modalModifica
 formulaire.addEventListener('form-submit', async () => {
   if (!cible || !formulaire.valid) return;
   const prise = cible;
-  const { ligne, depense, anneeScolaire } = prise;
+  const { ligne, depense, annee } = prise;
   const zone = par('messages-modification');
   const fichier = champJustificatif.value?.[0] ?? champJustificatif.value;
   let modifications;
   try {
     modifications = champsModifies(
-      { professeurId: ligne.professeurId, anneeScolaire, date: depense.date, libelle: depense.libelle, montant: depense.montant },
+      { professeurId: ligne.professeurId, annee, date: depense.date, libelle: depense.libelle, montant: depense.montant },
       {
         professeurId: selecteurModifProfesseur.value,
-        anneeScolaire: selecteurModifAnnee.value,
+        annee: selecteurModifAnnee.value,
         date: champDate.value,
         libelle: champLibelle.value,
         montant: champMontant.value,
@@ -257,14 +267,14 @@ formulaire.addEventListener('form-submit', async () => {
   fermer(modalModification);
   await terminerEcriture(
     `Dépense « ${modifications.libelle ?? depense.libelle} » modifiée.`,
-    [anneeScolaire, modifications.anneeScolaire ?? anneeScolaire],
+    [annee, modifications.annee ?? annee],
   );
 });
 
 // ---------------------------------------------------------------- Supprimer
 
 function demanderSuppression(ligne, depense) {
-  cible = { ligne, depense, anneeScolaire: synthese.anneeScolaire };
+  cible = { ligne, depense, annee: synthese.annee };
   par('suppression-texte').textContent = `Supprimer la dépense « ${depense.libelle} » de ${euros(depense.montant)} (${nomComplet(ligne)}) ?`;
   par('messages-suppression').replaceChildren();
   ouvrir(modalSuppression);
@@ -275,7 +285,7 @@ par('annuler-suppression').addEventListener('click', () => fermer(modalSuppressi
 par('confirmer-suppression').addEventListener('click', async () => {
   if (!cible) return;
   const prise = cible;
-  const { depense, anneeScolaire } = prise;
+  const { depense, annee } = prise;
   // Une seule requête en vol : un second clic ne trouve plus de cible.
   cible = null;
   try {
@@ -286,7 +296,7 @@ par('confirmer-suppression').addEventListener('click', async () => {
     return;
   }
   fermer(modalSuppression);
-  await terminerEcriture(`Dépense « ${depense.libelle} » (${euros(depense.montant)}) supprimée.`, [anneeScolaire]);
+  await terminerEcriture(`Dépense « ${depense.libelle} » (${euros(depense.montant)}) supprimée.`, [annee]);
 });
 
 // ---------------------------------------------------------------- Démarrage
@@ -297,7 +307,7 @@ try {
   anneeCourante = reponseAnnees.anneeCourante ?? null;
   const itemsAnnees = annees.map((annee) => ({ title: annee, value: annee }));
   // mg-input-select exige ses éléments dès l'insertion : on ne les crée qu'une fois les données connues.
-  selecteurAnnee = creer('mg-input-select', { identifier: 'annee', label: 'Année scolaire', required: '', 'label-on-top': '' });
+  selecteurAnnee = creer('mg-input-select', { identifier: 'annee', label: 'Année', required: '', 'label-on-top': '' });
   selecteurAnnee.items = itemsAnnees;
   const anneeInitiale = anneeCourante ?? annees.at(-1);
   if (anneeInitiale) selecteurAnnee.value = anneeInitiale;
@@ -320,7 +330,7 @@ try {
   par('zone-modif-annee').append(selecteurModifAnnee);
   par('zone-modif-professeur').append(selecteurModifProfesseur);
 
-  if (annees.length === 0) afficherMessage('Aucune année scolaire pour le moment : commencez par l’amorçage ou l’administration.', 'warning');
+  if (annees.length === 0) afficherMessage('Aucune année pour le moment : commencez par l’amorçage ou l’administration.', 'warning');
   else await charger();
 } catch (erreur) {
   effacerMessages();

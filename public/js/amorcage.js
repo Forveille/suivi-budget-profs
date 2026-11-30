@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur } from './commun.js';
-import { anneeScolaireDu } from './calculs.js';
+import { anneeDu } from './calculs.js';
 
 const LONGUEUR_MINIMALE = 12;
 
@@ -30,7 +30,7 @@ formulaire.addEventListener('form-submit', async () => {
   }
   const identifiant = champ('identifiant').value;
   try {
-    await appel('POST', '/api/amorcage', { anneeScolaire: champ('annee').value, identifiant, motDePasse });
+    await appel('POST', '/api/amorcage', { annee: champ('annee').value, identifiant, motDePasse });
     // Le compte vient d'être créé avec ce mot de passe : on ouvre la session pour éviter une double saisie.
     await appel('POST', '/api/connexion', { identifiant, motDePasse }).catch(() => {});
     location.replace('administration.html');
@@ -39,5 +39,5 @@ formulaire.addEventListener('form-submit', async () => {
   }
 });
 
-champ('annee').value = anneeScolaireDu(new Date());
+champ('annee').value = anneeDu(new Date());
 verifierEtat();

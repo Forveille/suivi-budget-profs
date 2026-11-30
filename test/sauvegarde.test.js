@@ -9,7 +9,7 @@ import { sauvegarder } from '../scripts/sauvegarde.js';
 import { restituer } from '../scripts/restitution.js';
 
 const RACINE_PROJET = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const COLLECTIONS = ['professeurs', 'comptes', 'dotations', 'depenses', 'parametres'];
+const COLLECTIONS = ['professeurs', 'comptes', 'dotations', 'depenses', 'parametres', 'annees'];
 const NOM_BASE_TEST = process.env.MONGO_BASE_TEST ?? 'suivi-budget-profs-test';
 
 const instantane = async (db) => Object.fromEntries(await Promise.all(
@@ -34,18 +34,19 @@ describe('sauvegarde et restitution', () => {
   it('une sauvegarde se restitue à l’identique', async () => {
     const documents = path.join(dossierTemporaire, 'documents');
     const sauvegardes = path.join(dossierTemporaire, 'sauvegardes');
-    await mkdir(path.join(documents, '2026-2027'), { recursive: true });
+    await mkdir(path.join(documents, '2026'), { recursive: true });
     const contenu = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0x10, 0xe9]);
-    await writeFile(path.join(documents, '2026-2027', 'facture.pdf'), contenu);
+    await writeFile(path.join(documents, '2026', 'facture.pdf'), contenu);
 
     await db.collection('professeurs').insertOne({ _id: 'p1', nom: 'Durand', prenom: 'Éloïse', actif: true });
     await db.collection('comptes').insertOne({ _id: 'c1', identifiant: 'eloise.durand', role: 'professeur', professeurId: 'p1', actif: true });
-    await db.collection('dotations').insertOne({ _id: 'd1', professeurId: 'p1', anneeScolaire: '2026-2027', montantCentimes: 12050 });
+    await db.collection('dotations').insertOne({ _id: 'd1', professeurId: 'p1', annee: '2026', montantCentimes: 12050 });
     await db.collection('depenses').insertOne({
-      _id: 'x1', professeurId: 'p1', anneeScolaire: '2026-2027', montantCentimes: 1999, date: new Date('2026-10-03T00:00:00Z'),
-      document: { nomOrigine: 'facture.pdf', cheminRelatif: '2026-2027/facture.pdf' },
+      _id: 'x1', professeurId: 'p1', annee: '2026', montantCentimes: 1999, date: new Date('2026-10-03T00:00:00Z'),
+      document: { nomOrigine: 'facture.pdf', cheminRelatif: '2026/facture.pdf' },
     });
-    await db.collection('parametres').insertOne({ _id: 'courant', anneeScolaireCourante: '2026-2027' });
+    await db.collection('parametres').insertOne({ _id: 'courant', anneeCourante: '2026' });
+    await db.collection('annees').insertOne({ _id: '2026', elevesEcole: 140, montantAlloueForce: null });
     const avant = await instantane(db);
 
     const { dossier } = await sauvegarder({
@@ -62,7 +63,7 @@ describe('sauvegarde et restitution', () => {
     });
 
     assert.deepEqual(await instantane(db), avant, 'Professeurs, comptes, dotations et dépenses doivent être identiques.');
-    assert.deepEqual(await readFile(path.join(documents, '2026-2027', 'facture.pdf')), contenu, 'Le justificatif doit être identique octet pour octet.');
+    assert.deepEqual(await readFile(path.join(documents, '2026', 'facture.pdf')), contenu, 'Le justificatif doit être identique octet pour octet.');
   });
 
   it('la restitution demande confirmation en nommant la base et le dossier, et n’écrase rien si on refuse', async () => {

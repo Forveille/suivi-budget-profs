@@ -1,8 +1,13 @@
-import { calculerSoldes } from '../domaine/soldes.js';
 import { estAnneeValide } from '../domaine/annees.js';
+import { calculerRepartition } from '../domaine/repartition.js';
 import { erreurValidation } from '../erreurs.js';
+import { chargerCalculs, soldesDe } from './chargement.js';
 
-const SOLDE_VIDE = { montantInitial: 0, report: 0, dotation: 0, depense: 0, restant: 0 };
+const SOLDE_VIDE = { tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0 };
+
+/** Le détail du calcul de l'année, sans aucune part individuelle. */
+const vueRepartition = ({ complete, montantAlloue, administratif, aPartager, enveloppe1, enveloppe2, tranche2Repartie }) =>
+  ({ complete, montantAlloue, administratif, aPartager, enveloppe1, enveloppe2, tranche2Repartie });
 
 /** Regroupe des éléments par identifiant de professeur. */
 function parProfesseur(elements) {
@@ -28,51 +33,44 @@ function vueDepense(depense) {
 const sommeDe = (lignes, champ) => lignes.reduce((total, ligne) => total + ligne[champ], 0);
 
 /**
- * Synthèse d'une année scolaire pour la vue d'ensemble (gestionnaire seul : le
+ * Synthèse d'une année pour la vue d'ensemble (gestionnaire seul : le
  * contrôle d'accès est fait par le hook d'autorisation). Les soldes viennent
  * tous de `calculerSoldes`, jamais recalculés ici.
  */
 export async function routesSynthese(api, { obtenirDepots }) {
   api.get('/synthese', async (requete) => {
-    const { professeurs, dotations, depenses, parametres } = obtenirDepots();
+    const depots = obtenirDepots();
     let { annee } = requete.query ?? {};
     if (annee === undefined) {
-      annee = (await parametres.lire())?.anneeScolaireCourante ?? null;
+      annee = (await depots.parametres.lire())?.anneeCourante ?? null;
     } else if (!estAnneeValide(annee)) {
-      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
+      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
     if (annee === null) {
-      return { anneeScolaire: null, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } };
+      return { annee: null, repartition: vueRepartition(calculerRepartition(null, [], [])), lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } };
     }
 
-    // Le report d'une année est le restant de la précédente : on charge donc, en masse,
-    // toutes les dotations (années antérieures comprises) et toutes les dépenses.
-    const anneesConnues = await dotations.anneesConnues();
-    const [tousProfesseurs, dotationsParAnnee, toutesDepenses] = await Promise.all([
-      professeurs.lister(),
-      Promise.all(anneesConnues.map((a) => dotations.listerParAnnee(a))),
-      depenses.lister(),
-    ]);
-    const dotationsDuProfesseur = parProfesseur(dotationsParAnnee.flat());
-    const depensesDuProfesseur = parProfesseur(toutesDepenses);
+    // Le partage d'une année dépend de tous les professeurs, et son report du restant de la
+    // précédente : on charge donc tout, en masse (`chargerCalculs`).
+    const calculs = await chargerCalculs(depots);
+    const depensesDuProfesseur = parProfesseur(calculs.depenses);
+    const avecDotation = new Set(calculs.dotations.filter((d) => d.annee === annee).map((d) => d.professeurId));
 
     const lignes = [];
-    for (const professeur of tousProfesseurs) {
-      const sesDotations = dotationsDuProfesseur.get(professeur._id) ?? [];
-      const sesDepenses = depensesDuProfesseur.get(professeur._id) ?? [];
-      const depensesAnnee = sesDepenses
-        .filter((depense) => depense.anneeScolaire === annee)
+    for (const professeur of calculs.professeurs) {
+      const depensesAnnee = (depensesDuProfesseur.get(professeur._id) ?? [])
+        .filter((depense) => depense.annee === annee)
         .sort((a, b) => a.date.localeCompare(b.date));
-      const porteDotation = sesDotations.some((dotation) => dotation.anneeScolaire === annee);
-      if (!professeur.actif && !porteDotation && depensesAnnee.length === 0) continue;
+      if (!professeur.actif && !avecDotation.has(professeur._id) && depensesAnnee.length === 0) continue;
 
-      const solde = calculerSoldes(sesDotations, sesDepenses)[annee] ?? SOLDE_VIDE;
+      const solde = soldesDe(calculs, professeur._id)[annee] ?? SOLDE_VIDE;
       lignes.push({
         professeurId: professeur._id,
         nom: professeur.nom,
         prenom: professeur.prenom,
         actif: professeur.actif,
-        montantInitial: solde.montantInitial,
+        tranche1: solde.tranche1,
+        tranche2: solde.tranche2,
         report: solde.report,
         dotation: solde.dotation,
         depense: solde.depense,
@@ -81,10 +79,18 @@ export async function routesSynthese(api, { obtenirDepots }) {
       });
     }
 
+    const fiche = calculs.fiches.find((f) => f._id === annee) ?? null;
     return {
-      anneeScolaire: annee,
+      annee,
+      repartition: vueRepartition(calculs.repartitions.get(annee) ?? calculerRepartition(fiche, [], [])),
       lignes,
-      totaux: { dotation: sommeDe(lignes, 'dotation'), depense: sommeDe(lignes, 'depense'), restant: sommeDe(lignes, 'restant') },
+      totaux: {
+        tranche1: sommeDe(lignes, 'tranche1'),
+        tranche2: sommeDe(lignes, 'tranche2'),
+        dotation: sommeDe(lignes, 'dotation'),
+        depense: sommeDe(lignes, 'depense'),
+        restant: sommeDe(lignes, 'restant'),
+      },
     };
   });
 }

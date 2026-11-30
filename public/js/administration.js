@@ -1,6 +1,6 @@
 import { appel } from './api.js';
-import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, exigerRole } from './commun.js';
-import { corpsDotation, dotationChange, saisieEnEuros } from './calculs.js';
+import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
+import { ecartEffectifs, lireEffectif, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -180,13 +180,24 @@ async function changerEtat(professeur, actif) {
   }
 }
 
-function demanderDesactivation(professeur) {
+async function demanderDesactivation(professeur) {
   professeurADesactiver = professeur;
   const consequence = professeur.compte
     ? ' Son compte sera désactivé et il sera déconnecté immédiatement.'
     : '';
   par('desactivation-texte').textContent = `Désactiver ${professeur.prenom} ${professeur.nom} ?${consequence}`;
+  par('desactivation-tranche2').textContent = '';
   ouvrir(modalDesactivation);
+  // Sa tranche 2 de l'année courante sera repartagée : on l'annonce avant la confirmation.
+  if (!anneeCourante) return;
+  try {
+    const vue = await appel('GET', `/api/annees/${encodeURIComponent(anneeCourante)}`);
+    const sienne = vue.lignes.find((ligne) => ligne.professeurId === professeur._id);
+    const autres = vue.lignes.filter((ligne) => ligne.professeurId !== professeur._id && ligne.actif && ligne.elevesTranche2 > 0).length;
+    if (professeurADesactiver === professeur) par('desactivation-tranche2').textContent = phraseDesactivation(sienne?.part2 ?? 0, autres) ?? '';
+  } catch {
+    // L'annonce est un confort : la désactivation reste possible sans elle.
+  }
 }
 par('annuler-desactivation').addEventListener('click', () => fermer(modalDesactivation));
 par('confirmer-desactivation').addEventListener('click', async () => {
@@ -194,11 +205,19 @@ par('confirmer-desactivation').addEventListener('click', async () => {
   await changerEtat(professeurADesactiver, false);
 });
 
-// ---------------------------------------------------------------- Dotations
+// ---------------------------------------------------------------- Année et dotations
 
 let selecteurAnnee = null;
+let anneeCourante = null;
+/** Vue de l'année affichée (`GET /api/annees/:annee`) : les montants viennent toujours du serveur. */
+let vueAnnee = null;
+const formulaireAnnee = par('formulaire-annee');
+const champAnnee = (identifiant) => formulaireAnnee.querySelector(`[identifier="${identifiant}"]`);
 const formulaireDotations = par('formulaire-dotations');
+const champMotifDotations = formulaireDotations.querySelector('[identifier="motif-dotations"]');
 const tableDotations = par('table-dotations');
+const euros = (centimes) => (centimes === null ? 'À saisir' : `${enEuros(centimes)} €`);
+const lireValeur = (champ) => (champ.value === null || champ.value === undefined ? '' : String(champ.value));
 
 // mg-input-checkbox porte une liste d'options ; la nôtre n'en a qu'une.
 const lireCase = (champ) => champ.value?.[0]?.value === true;
@@ -207,90 +226,159 @@ const lireCase = (champ) => champ.value?.[0]?.value === true;
  * État de la case de report. Pendant l'initialisation de mg-input-checkbox, un `value-change` peut
  * arriver sans valeur : ce signal nul n'est pas un décochage, on garde alors l'état enregistré.
  */
-const reportSaisi = (champ, dotation) => (Array.isArray(champ.value) ? lireCase(champ) : dotation.reportActif === true);
+const reportSaisi = (champ, ligne) => (Array.isArray(champ.value) ? lireCase(champ) : ligne.reportActif === true);
 
-/** Le motif n'est demandé que si le montant ou le report d'une dotation existante change (un montant vidé n'en demande pas). */
-function exigerMotifSiChange(montant, report, motif, dotation) {
-  if (dotationChange(montant.value ?? '', dotation, reportSaisi(report, dotation))) {
-    motif.removeAttribute('disabled');
-    motif.setAttribute('required', '');
-  } else {
-    motif.setAttribute('disabled', '');
-    motif.removeAttribute('required');
-    motif.value = '';
-  }
+function dessinerDetail() {
+  const detail = par('detail-annee');
+  const v = vueAnnee;
+  const liste = creer('dl', { class: 'detail-annee' });
+  const ajouter = (terme, valeur) => liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
+  const alloue = v.montantAlloueForce === null || v.montantAlloue === null
+    ? euros(v.montantAlloue)
+    : `${euros(v.montantAlloue)} (forcé, calcul : ${euros(v.montantCalcule)})`;
+  ajouter('Montant alloué', alloue);
+  ajouter('Administratif', euros(v.administratif));
+  ajouter('À partager', euros(v.aPartager));
+  ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
+  ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? euros(v.enveloppe2) : `${euros(v.enveloppe2)}, non répartie`);
+  const contenu = [liste];
+  const ecart = ecartEffectifs(v.elevesTranche1Total, v.elevesEcole);
+  if (ecart) contenu.push(creer('mg-message', { variant: 'warning' }, `Tranche 1 : ${ecart}.`));
+  if (!v.complete) contenu.push(creer('mg-message', { variant: 'info' }, 'Saisissez le nombre d’élèves de l’école pour calculer les montants.'));
+  detail.replaceChildren(...contenu);
+
+  champAnnee('eleves-ecole').value = v.elevesEcole;
+  champAnnee('montant-alloue').value = v.montantAlloueForce === null ? null : saisieEnEuros(v.montantAlloueForce);
+  champAnnee('motif-annee').value = '';
 }
 
 let lignesDotations = [];
 
-function ligneDotation(professeur, dotation) {
-  const nomComplet = `${professeur.prenom} ${professeur.nom}`;
-  const montant = creer('mg-input-numeric', {
-    identifier: `montant-${professeur._id}`,
-    label: `Montant de la dotation de ${nomComplet} (en euros)`,
-    type: 'decimal',
-    'decimal-length': '2',
-    min: '0',
-  });
-  const motif = creer('mg-input-text', {
-    identifier: `motif-${professeur._id}`,
-    label: `Motif de la modification pour ${nomComplet}`,
-    placeholder: dotation ? 'Motif, si le montant ou le report change' : 'Non demandé à la création',
-    disabled: '',
-  });
-  let report = null;
-  if (dotation) {
-    montant.value = saisieEnEuros(dotation.montantInitial);
-    report = creer('mg-input-checkbox', {
-      identifier: `report-${professeur._id}`,
-      label: `Report du restant de ${nomComplet}`,
-      'label-hide': '',
-    });
-    report.value = [{ title: `Reporter le restant de l’année précédente pour ${nomComplet}`, value: dotation.reportActif === true }];
-    montant.addEventListener('value-change', () => exigerMotifSiChange(montant, report, motif, dotation));
-    report.addEventListener('value-change', () => exigerMotifSiChange(montant, report, motif, dotation));
-  }
+function champEffectif(identifiant, label, valeur, desactive) {
+  const champ = creer('mg-input-numeric', { identifier: identifiant, label, 'label-hide': '', type: 'integer', min: '0' });
+  if (desactive) champ.setAttribute('disabled', '');
+  champ.value = valeur;
+  return champ;
+}
 
-  const ligne = creer('tr');
-  ligne.append(creer('td', {}, nomComplet), creer('td'), creer('td'), creer('td'));
-  ligne.children[1].append(montant);
-  if (report) ligne.children[2].append(report);
-  else ligne.children[2].append(document.createTextNode('Pas encore de dotation'));
-  ligne.children[3].append(motif);
-  return { ligne, professeur, dotation, montant, report, motif };
+function ligneDotation(ligne) {
+  const nom = `${ligne.prenom} ${ligne.nom}`;
+  const tranche1 = champEffectif(`t1-${ligne.professeurId}`, `Élèves de ${nom} en tranche 1`, ligne.elevesTranche1, false);
+  const tranche2 = champEffectif(`t2-${ligne.professeurId}`, `Élèves de ${nom} en tranche 2`, ligne.elevesTranche2, !ligne.actif);
+  const report = creer('mg-input-checkbox', { identifier: `report-${ligne.professeurId}`, label: `Report du restant de ${nom}`, 'label-hide': '' });
+  report.value = [{ title: `Reporter le restant de l’année précédente pour ${nom}`, value: ligne.reportActif }];
+
+  const tr = creer('tr');
+  const cellule = (contenu) => {
+    const td = creer('td');
+    td.append(contenu);
+    return td;
+  };
+  tr.append(
+    creer('td', {}, ligne.actif ? nom : `${nom} (inactif)`),
+    cellule(tranche1),
+    cellule(tranche2),
+    cellule(report),
+    creer('td', {}, euros(vueAnnee.complete ? ligne.part1 : null)),
+    creer('td', {}, euros(vueAnnee.complete ? ligne.part2 : null)),
+    creer('td', {}, `${enEuros(ligne.dotation)} €`),
+  );
+  return { tr, ligne, tranche1, tranche2, report };
+}
+
+function ligneTotal() {
+  const somme = (champ) => vueAnnee.lignes.reduce((total, ligne) => total + ligne[champ], 0);
+  const tr = creer('tr');
+  tr.append(
+    creer('th', { scope: 'row' }, 'Total'),
+    creer('td', {}, String(vueAnnee.elevesTranche1Total)),
+    creer('td', {}, String(vueAnnee.elevesTranche2Total)),
+    creer('td'),
+    creer('td', {}, euros(vueAnnee.complete ? somme('part1') : null)),
+    creer('td', {}, euros(vueAnnee.complete ? somme('part2') : null)),
+    creer('td', {}, `${enEuros(somme('dotation'))} €`),
+  );
+  return tr;
 }
 
 async function chargerDotations() {
   const annee = selecteurAnnee?.value;
-  if (!annee) {
-    tableDotations.replaceChildren();
-    return;
-  }
-  const [liste, actifs] = await Promise.all([
-    appel('GET', `/api/dotations?annee=${encodeURIComponent(annee)}`),
-    appel('GET', '/api/professeurs?actifs=true'),
-  ]);
-  const parProfesseur = new Map(liste.map((dotation) => [dotation.professeurId, dotation]));
-  lignesDotations = actifs.map((professeur) => ligneDotation(professeur, parProfesseur.get(professeur._id)));
+  vueAnnee = null;
+  tableDotations.replaceChildren();
+  par('detail-annee').replaceChildren();
+  if (!annee) return;
+  par('lien-tranche2').setAttribute('href', `tranche2.html?annee=${encodeURIComponent(annee)}`);
+  const vue = await appel('GET', `/api/annees/${encodeURIComponent(annee)}`);
+  // Une réponse tardive d'une autre année ne remplace pas celle qu'on regarde.
+  if (selecteurAnnee.value !== annee) return;
+  vueAnnee = vue;
+  dessinerDetail();
+  lignesDotations = vue.lignes.map(ligneDotation);
+  const lignes = lignesDotations.map(({ tr }) => tr);
+  if (lignes.length > 0) lignes.push(ligneTotal());
   tableDotations.replaceChildren(construireTable(
-    `Dotations de l’année ${annee}`,
-    ['Professeur', 'Montant (€)', 'Report du restant', 'Motif'],
-    lignesDotations.map(({ ligne }) => ligne),
+    `Effectifs et dotations de l’année ${annee}`,
+    ['Professeur', 'Élèves T1', 'Élèves T2', 'Report du restant', 'Tranche 1', 'Tranche 2', 'Dotation totale'],
+    lignes,
     'Aucun professeur actif : ajoutez-en un ci-dessus.',
   ));
+  champMotifDotations.value = '';
+}
+
+formulaireAnnee.addEventListener('form-submit', async () => {
+  if (!formulaireAnnee.valid || !vueAnnee) return;
+  const annee = vueAnnee.annee;
+  let corps;
+  try {
+    const eleves = lireEffectif(lireValeur(champAnnee('eleves-ecole')));
+    corps = { montantAlloueForce: versCentimes(lireValeur(champAnnee('montant-alloue'))) };
+    if (eleves !== null) corps.elevesEcole = eleves;
+  } catch (erreur) {
+    afficherErreur(erreur.message);
+    return;
+  }
+  const motif = lireValeur(champAnnee('motif-annee')).trim();
+  if (motif) corps.motif = motif;
+  try {
+    await appel('PUT', `/api/annees/${encodeURIComponent(annee)}`, corps);
+    afficherMessage(`Calcul de l’année ${annee} enregistré.`, 'success');
+    await chargerDotations();
+  } catch (erreur) {
+    afficherErreur(erreur.message);
+  }
+});
+
+/** Le corps du PUT d'une ligne : seulement ce qui change, ou `null` si rien ne change. */
+function corpsLigne({ ligne, tranche1, tranche2, report }) {
+  const corps = {};
+  const t1 = lireEffectif(lireValeur(tranche1));
+  if (t1 !== ligne.elevesTranche1) corps.elevesTranche1 = t1;
+  if (ligne.actif) {
+    const t2 = lireEffectif(lireValeur(tranche2));
+    if (t2 !== ligne.elevesTranche2) corps.elevesTranche2 = t2;
+  }
+  const reporte = reportSaisi(report, ligne);
+  if (reporte !== ligne.reportActif) corps.reportActif = reporte;
+  return Object.keys(corps).length === 0 ? null : corps;
 }
 
 formulaireDotations.addEventListener('form-submit', async () => {
-  if (!formulaireDotations.valid) return;
-  const annee = selecteurAnnee.value;
+  if (!formulaireDotations.valid || !vueAnnee) return;
+  const annee = vueAnnee.annee;
+  const motif = lireValeur(champMotifDotations).trim();
   let enregistrees = 0;
   try {
-    for (const { professeur, dotation, montant, report, motif } of lignesDotations) {
-      // Le report se décide à la clôture, mais une case cochée par erreur doit pouvoir se corriger ici (avec motif).
-      const corps = corpsDotation(montant.value ?? '', dotation, report ? reportSaisi(report, dotation) : false);
+    for (const ligneSaisie of lignesDotations) {
+      const nom = `${ligneSaisie.ligne.prenom} ${ligneSaisie.ligne.nom}`;
+      let corps;
+      try {
+        corps = corpsLigne(ligneSaisie);
+      } catch (erreur) {
+        throw new Error(`${nom} : ${erreur.message}`);
+      }
       if (corps === null) continue;
-      if (dotation) corps.motif = motif.value;
-      await appel('PUT', `/api/dotations/${professeur._id}?annee=${encodeURIComponent(annee)}`, corps);
+      if (motif) corps.motif = motif;
+      await appel('PUT', `/api/dotations/${ligneSaisie.ligne.professeurId}?annee=${encodeURIComponent(annee)}`, corps);
       enregistrees += 1;
     }
   } catch (erreur) {
@@ -299,17 +387,18 @@ formulaireDotations.addEventListener('form-submit', async () => {
     if (enregistrees > 0) await chargerDotations();
     return;
   }
-  afficherMessage(enregistrees === 0 ? 'Aucune dotation n’a changé.' : `${enregistrees} dotation(s) enregistrée(s).`, 'success');
+  afficherMessage(enregistrees === 0 ? 'Aucun effectif n’a changé.' : `${enregistrees} ligne(s) enregistrée(s).`, 'success');
   await chargerDotations();
 });
-
 
 // ---------------------------------------------------------------- Démarrage
 
 try {
-  const { annees, anneeCourante } = await appel('GET', '/api/annees');
+  const reponse = await appel('GET', '/api/annees');
+  anneeCourante = reponse.anneeCourante;
+  const { annees } = reponse;
   // mg-input-select exige ses éléments dès l'insertion : on ne le crée qu'une fois les années connues.
-  selecteurAnnee = creer('mg-input-select', { identifier: 'annee-dotations', label: 'Année scolaire', required: '' });
+  selecteurAnnee = creer('mg-input-select', { identifier: 'annee-dotations', label: 'Année', required: '' });
   selecteurAnnee.items = annees.map((annee) => ({ title: annee, value: annee }));
   selecteurAnnee.value = anneeCourante ?? annees.at(-1);
   selecteurAnnee.addEventListener('value-change', () => chargerDotations().catch((erreur) => afficherErreur(erreur.message)));

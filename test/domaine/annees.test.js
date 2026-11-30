@@ -1,26 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  anneeScolairePour,
+  anneePour,
   anneePrecedente,
   anneeSuivante,
   estAnneeValide,
 } from '../../src/domaine/annees.js';
 
-test('anneeScolairePour bascule au 1er août', () => {
-  assert.equal(anneeScolairePour(new Date(2026, 6, 31)), '2025-2026');
-  assert.equal(anneeScolairePour(new Date(2026, 7, 1)), '2026-2027');
-  assert.equal(anneeScolairePour(new Date(2026, 11, 31)), '2026-2027');
-  assert.equal(anneeScolairePour(new Date(2027, 0, 1)), '2026-2027');
+test('anneePour rend l’année civile de la date', () => {
+  assert.equal(anneePour(new Date(2026, 0, 1)), '2026');
+  assert.equal(anneePour(new Date(2026, 11, 31)), '2026');
 });
 
 test('anneePrecedente et anneeSuivante', () => {
-  assert.equal(anneePrecedente('2026-2027'), '2025-2026');
-  assert.equal(anneeSuivante('2026-2027'), '2027-2028');
+  assert.equal(anneePrecedente('2026'), '2025');
+  assert.equal(anneeSuivante('2026'), '2027');
 });
 
-test('estAnneeValide refuse les formats incohérents', () => {
-  assert.equal(estAnneeValide('2026-2027'), true);
-  for (const mauvais of ['2026', '2026-2028', 'toto', '', null, 20262027])
+test('estAnneeValide n’accepte que quatre chiffres entre 2000 et 2999', () => {
+  assert.equal(estAnneeValide('2026'), true);
+  for (const mauvais of ['2026-2027', '26', '1999', '3000', 'toto', '', 2026, null])
     assert.equal(estAnneeValide(mauvais), false);
 });

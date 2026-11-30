@@ -103,7 +103,7 @@ formulaire.addEventListener('form-submit', async () => {
   }
   const donnees = new FormData();
   donnees.append('professeurId', selecteurProfesseur.value);
-  donnees.append('anneeScolaire', selecteurAnnee.value);
+  donnees.append('annee', selecteurAnnee.value);
   donnees.append('date', date.value);
   donnees.append('libelle', libelle.value.trim());
   donnees.append('montant', String(centimes));

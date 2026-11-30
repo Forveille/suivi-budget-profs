@@ -40,7 +40,7 @@ function dateIsoRequise(valeur) {
 
 function anneeRequise(valeur) {
   if (!estAnneeValide(valeur)) {
-    throw erreurValidation('Le champ « anneeScolaire » doit avoir la forme « 2026-2027 ».', { champ: 'anneeScolaire' });
+    throw erreurValidation('Le champ « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
   }
   return valeur;
 }
@@ -50,7 +50,7 @@ function vueDepense(depense) {
   return {
     _id: depense._id,
     professeurId: depense.professeurId,
-    anneeScolaire: depense.anneeScolaire,
+    annee: depense.annee,
     date: depense.date,
     libelle: depense.libelle,
     montant: depense.montant,
@@ -138,10 +138,10 @@ export async function routesDepenses(api, { obtenirDepots, stockage }) {
     let { annee } = requete.query ?? {};
     // Comme GET /api/dotations : sans « annee », l'année courante. Sans paramètre en base, rien à lister.
     if (annee === undefined) {
-      annee = (await obtenirDepots().parametres.lire())?.anneeScolaireCourante;
+      annee = (await obtenirDepots().parametres.lire())?.anneeCourante;
       if (!annee) return [];
     } else if (!estAnneeValide(annee)) {
-      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
+      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
     if (professeurId !== undefined && typeof professeurId !== 'string') {
       throw erreurValidation('Le paramètre « professeurId » est invalide.', { champ: 'professeurId' });
@@ -153,7 +153,7 @@ export async function routesDepenses(api, { obtenirDepots, stockage }) {
     const { champs, fichier } = await lireCorps(requete);
     const depense = {
       professeurId: await professeurExistant(champs.get('professeurId')),
-      anneeScolaire: anneeRequise(champs.get('anneeScolaire')),
+      annee: anneeRequise(champs.get('annee')),
       date: dateIsoRequise(champs.get('date')),
       libelle: libelleRequis(champs.get('libelle')),
       montant: centimesStrictementPositifs(champs.get('montant')),
@@ -164,7 +164,7 @@ export async function routesDepenses(api, { obtenirDepots, stockage }) {
     // nom du fichier porte l'identifiant, fixé d'avance pour que la base le reprenne.
     const _id = new ObjectId();
     if (fichier) {
-      depense.document = await stockage.enregistrerDocument({ ...fichier, anneeScolaire: depense.anneeScolaire, idDepense: String(_id) });
+      depense.document = await stockage.enregistrerDocument({ ...fichier, annee: depense.annee, idDepense: String(_id) });
     }
     try {
       const creee = await obtenirDepots().depenses.creer({ _id, ...depense });
@@ -181,21 +181,21 @@ export async function routesDepenses(api, { obtenirDepots, stockage }) {
 
     const modifications = {};
     if (champs.has('professeurId')) modifications.professeurId = await professeurExistant(champs.get('professeurId'));
-    if (champs.has('anneeScolaire')) modifications.anneeScolaire = anneeRequise(champs.get('anneeScolaire'));
+    if (champs.has('annee')) modifications.annee = anneeRequise(champs.get('annee'));
     if (champs.has('date')) modifications.date = dateIsoRequise(champs.get('date'));
     if (champs.has('libelle')) modifications.libelle = libelleRequis(champs.get('libelle'));
     if (champs.has('montant')) modifications.montant = centimesStrictementPositifs(champs.get('montant'));
 
-    const annee = modifications.anneeScolaire ?? existante.anneeScolaire;
+    const annee = modifications.annee ?? existante.annee;
     const ancien = existante.document;
     let nouveau = null;
     let deplace = false;
 
     // Le disque d'abord, la base ensuite : en cas d'échec de la base, on défait le disque.
     if (fichier) {
-      nouveau = await stockage.enregistrerDocument({ ...fichier, anneeScolaire: annee, idDepense: existante._id });
+      nouveau = await stockage.enregistrerDocument({ ...fichier, annee: annee, idDepense: existante._id });
       modifications.document = nouveau;
-    } else if (ancien && annee !== existante.anneeScolaire) {
+    } else if (ancien && annee !== existante.annee) {
       const cheminRelatif = await stockage.deplacerVersAnnee(ancien.cheminRelatif, annee);
       deplace = true;
       modifications.document = { ...ancien, cheminRelatif };
@@ -210,7 +210,7 @@ export async function routesDepenses(api, { obtenirDepots, stockage }) {
       if (nouveau) {
         await rebutSansMasquer(requete, nouveau.cheminRelatif);
       } else if (deplace) {
-        await stockage.deplacerVersAnnee(modifications.document.cheminRelatif, existante.anneeScolaire)
+        await stockage.deplacerVersAnnee(modifications.document.cheminRelatif, existante.annee)
           .catch((echec) => requete.log.error({ err: echec }, 'Justificatif à replacer à la main'));
       }
       throw erreur;

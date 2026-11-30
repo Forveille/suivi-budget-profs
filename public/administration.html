@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
-  <title>Administration – Suivi du budget des professeurs</title>
+  <link rel="icon" href="logo-jmb.png">
+  <title>Administration – Compte scolaire et extra-scolaire de l'école JMB</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
   <link rel="stylesheet" href="commun.css">
@@ -12,7 +12,8 @@
 </head>
 <body>
   <mg-app-header>
-    <span slot="header-title">Suivi du budget des professeurs</span>
+    <img slot="logo" class="logo-entete" src="logo-jmb.png" alt="">
+    <span slot="header-title">Compte scolaire et extra-scolaire de l'école JMB</span>
     <div slot="header-right" class="identite" id="identite"></div>
   </mg-app-header>
   <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
@@ -31,19 +32,31 @@
     </section>
 
     <section class="section" aria-labelledby="titre-dotations">
-      <h2 id="titre-dotations">Dotations</h2>
+      <h2 id="titre-dotations">Année et dotations</h2>
       <div id="zone-annee"></div>
-      <p class="aide" id="aide-dotations">Montants en euros. Un motif est demandé dès que le montant ou le report d’une dotation existante change. Cochez « Report » pour que la dotation suive le restant de l’année précédente ; décochez-la pour corriger une case cochée par erreur.</p>
-      <mg-form label-on-top id="formulaire-dotations" identifier="formulaire-dotations">
-        <div id="table-dotations"></div>
-        <mg-button slot="actions" type="submit">Enregistrer les dotations</mg-button>
+      <h3>Calcul de l’année</h3>
+      <p class="aide">Le montant alloué vaut le nombre d’élèves de l’école × 52,50 €. Saisissez-le seulement s’il diffère du calcul ; videz le champ pour revenir au calcul. L’administratif (12,50 € par élève) est retiré, puis le reste est versé en deux tranches : 75 % en janvier, 25 % en septembre.</p>
+      <mg-form label-on-top id="formulaire-annee" identifier="formulaire-annee">
+        <mg-input-numeric identifier="eleves-ecole" label="Élèves de l’école" type="integer" min="0"></mg-input-numeric>
+        <mg-input-numeric identifier="montant-alloue" label="Montant alloué (en euros)" type="decimal" decimal-length="2" min="0"></mg-input-numeric>
+        <mg-input-text identifier="motif-annee" label="Motif" help-text="Demandé seulement si une valeur déjà saisie change."></mg-input-text>
+        <mg-button slot="actions" type="submit">Enregistrer le calcul de l’année</mg-button>
       </mg-form>
+      <div id="detail-annee"></div>
+      <h3>Effectifs par professeur</h3>
+      <p class="aide" id="aide-dotations">Chaque professeur reçoit sa part de chaque tranche au prorata de ses élèves. Un motif est demandé dès qu’une valeur déjà saisie change. Cochez « Report » pour que la dotation suive le restant de l’année précédente.</p>
+      <div id="table-dotations"></div>
+      <mg-form label-on-top id="formulaire-dotations" identifier="formulaire-dotations">
+        <mg-input-text identifier="motif-dotations" label="Motif" help-text="Demandé seulement si une valeur déjà saisie change."></mg-input-text>
+        <mg-button slot="actions" type="submit">Enregistrer les effectifs</mg-button>
+      </mg-form>
+      <a class="lien-acces" id="lien-tranche2" href="tranche2.html">Saisir la tranche 2 (septembre)</a>
     </section>
 
     <section class="section" aria-labelledby="titre-annee">
-      <h2 id="titre-annee">Nouvelle année scolaire</h2>
-      <p>La clôture reporte, ou non, les soldes de l’année qui se termine sur la suivante.</p>
-      <a class="lien-acces" href="cloture.html">Préparer la clôture de l’année</a>
+      <h2 id="titre-annee">Nouvelle année</h2>
+      <p>En décembre, créez l’année suivante : élèves de l’école, effectifs de janvier, et report éventuel du restant de chaque professeur.</p>
+      <a class="lien-acces" href="cloture.html">Créer l’année suivante</a>
     </section>
   </main>
 
@@ -68,6 +81,7 @@
 
   <mg-modal id="modal-desactivation" modal-title="Désactiver ce professeur ?" dialog-role="alertdialog">
     <p id="desactivation-texte"></p>
+    <p id="desactivation-tranche2"></p>
     <mg-button slot="actions" variant="flat" id="annuler-desactivation">Annuler</mg-button>
     <mg-button slot="actions" variant="danger" id="confirmer-desactivation">Désactiver et déconnecter</mg-button>
   </mg-modal>

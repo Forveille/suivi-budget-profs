@@ -9,7 +9,7 @@ export function creerDepotProfesseurs(db) {
   return {
     async lister({ actifsSeulement = false } = {}) {
       const filtre = actifsSeulement ? { actif: true } : {};
-      const documents = await collection.find(filtre).sort({ nom: 1, prenom: 1 }).toArray();
+      const documents = await collection.find(filtre).sort({ nom: 1, prenom: 1, _id: 1 }).toArray();
       return documents.map(versObjetSimple);
     },
     parId: (id) => lireParId(collection, id),

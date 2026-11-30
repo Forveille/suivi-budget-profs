@@ -64,17 +64,17 @@ test('verifierFichier accepte pdf, jpg, jpeg, png, docx, xlsx sans tenir compte 
 });
 
 test('cheminDocument préfixe par l’identifiant de la dépense sous l’année', () => {
-  assert.equal(cheminDocument('2026-2027', 'abc123', 'Facture Été.pdf'), '2026-2027/abc123-Facture-Ete.pdf');
-  assert.ok(!cheminDocument('2026-2027', 'abc123', '../../x.pdf').includes('..'));
+  assert.equal(cheminDocument('2026', 'abc123', 'Facture Été.pdf'), '2026/abc123-Facture-Ete.pdf');
+  assert.ok(!cheminDocument('2026', 'abc123', '../../x.pdf').includes('..'));
 });
 
 test('cheminRebut range sous supprimes avec un horodatage triable', () => {
-  assert.equal(cheminRebut('2026-2027', 'Facture Été.pdf', new Date('2026-11-27T14:30:00Z')),
-               '2026-2027/supprimes/20261127-143000-Facture-Ete.pdf');
+  assert.equal(cheminRebut('2026', 'Facture Été.pdf', new Date('2026-11-27T14:30:00Z')),
+               '2026/supprimes/20261127-143000-Facture-Ete.pdf');
 });
 
 test('cheminDocument refuse une année ou un identifiant qui pourrait sortir du dossier', () => {
-  for (const [annee, id] of [['..', 'x'], ['/abs', 'x'], ['../..', 'x'], ['2026-2027', '..'], ['2026-2027', 'a/b'], ['2026-2027', ''], ['2026-2027', undefined]]) {
+  for (const [annee, id] of [['..', 'x'], ['/abs', 'x'], ['../..', 'x'], ['2026', '..'], ['2026', 'a/b'], ['2026', ''], ['2026', undefined]]) {
     const erreur = erreurDe(() => cheminDocument(annee, id, 'a.pdf'));
     assert.equal(erreur.statut, 400);
   }

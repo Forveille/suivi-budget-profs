@@ -8,6 +8,7 @@ import { creerDepotSessions } from '../../src/depots/sessions.js';
 import { creerDepotDotations } from '../../src/depots/dotations.js';
 import { creerDepotDepenses } from '../../src/depots/depenses.js';
 import { creerDepotParametres } from '../../src/depots/parametres.js';
+import { creerDepotAnnees } from '../../src/depots/annees.js';
 
 let db;
 beforeEach(async () => {
@@ -24,6 +25,20 @@ describe('base', () => {
     const index = await db.collection('sessions').indexes();
     const ttl = index.find((i) => i.key.expireLe === 1);
     assert.equal(ttl?.expireAfterSeconds, 0);
+  });
+
+  it('should drop the legacy anneeScolaire indexes, which would reject a second dotation per teacher', async () => {
+    await db.collection('dotations').createIndex({ professeurId: 1, anneeScolaire: 1 }, { unique: true });
+    await db.collection('depenses').createIndex({ anneeScolaire: 1, professeurId: 1 });
+    await creerIndex(db);
+    const noms = [...await db.collection('dotations').indexes(), ...await db.collection('depenses').indexes()].map((i) => i.name);
+    assert.ok(!noms.some((nom) => nom.includes('anneeScolaire')), noms.join(', '));
+    await db.collection('dotations').insertMany([{ professeurId: 'p', annee: '2026' }, { professeurId: 'p', annee: '2027' }]);
+  });
+
+  it('should refuse old school-year dotations with a message that names the migration command', async () => {
+    await db.collection('dotations').insertOne({ professeurId: 'p', anneeScolaire: '2026-2027', montantInitial: 7500 });
+    await assert.rejects(creerIndex(db), /npm run passage-annee-civile/);
   });
 });
 
@@ -162,19 +177,19 @@ describe('sessions', () => {
 });
 
 describe('dotations', () => {
-  const dotation = (extra = {}) => ({ professeurId: 'p1', anneeScolaire: '2025-2026', montantInitial: 10000, reportActif: false, ...extra });
+  const dotation = (extra = {}) => ({ professeurId: 'p1', annee: '2025', elevesTranche1: 25, elevesTranche2: null, reportActif: false, ...extra });
 
   it('should save and read by year, teacher, and teacher+year', async () => {
     const depot = creerDepotDotations(db);
     await depot.enregistrer(dotation());
-    await depot.enregistrer(dotation({ anneeScolaire: '2026-2027' }));
+    await depot.enregistrer(dotation({ annee: '2026' }));
     await depot.enregistrer(dotation({ professeurId: 'p2' }));
-    assert.equal((await depot.listerParAnnee('2025-2026')).length, 2);
+    assert.equal((await depot.listerParAnnee('2025')).length, 2);
     assert.equal((await depot.listerParProfesseur('p1')).length, 2);
-    const une = await depot.parProfesseurEtAnnee('p1', '2025-2026');
-    assert.equal(une.montantInitial, 10000);
+    const une = await depot.parProfesseurEtAnnee('p1', '2025');
+    assert.equal(une.elevesTranche1, 25);
     assert.equal(typeof une._id, 'string');
-    assert.equal(await depot.parProfesseurEtAnnee('p1', '1999-2000'), null);
+    assert.equal(await depot.parProfesseurEtAnnee('p1', '1999'), null);
   });
 
   it('should throw a duplicate key error for the same teacher and year', async () => {
@@ -187,33 +202,33 @@ describe('dotations', () => {
     const depot = creerDepotDotations(db);
     await depot.enregistrer(dotation());
     const maintenant = new Date('2026-02-01T09:00:00Z');
-    const maj = await depot.modifier('p1', '2025-2026', { montantInitial: 12000, reportActif: false }, 'Rallonge', maintenant);
-    assert.equal(maj.montantInitial, 12000);
+    const maj = await depot.modifier('p1', '2025', { elevesTranche1: 27, reportActif: false }, 'Rallonge', maintenant);
+    assert.equal(maj.elevesTranche1, 27);
     assert.deepEqual(maj.modifications, [
-      { date: maintenant, champ: 'montantInitial', ancienneValeur: 10000, nouvelleValeur: 12000, motif: 'Rallonge' },
+      { date: maintenant, champ: 'elevesTranche1', ancienneValeur: 25, nouvelleValeur: 27, motif: 'Rallonge' },
     ]);
   });
 
   it('should push nothing when nothing changes', async () => {
     const depot = creerDepotDotations(db);
     await depot.enregistrer(dotation());
-    const maj = await depot.modifier('p1', '2025-2026', { montantInitial: 10000 }, 'Rien');
+    const maj = await depot.modifier('p1', '2025', { elevesTranche1: 25 }, 'Rien');
     assert.deepEqual(maj.modifications ?? [], []);
   });
 
   it('should insert several, and list known years sorted without duplicates', async () => {
     const depot = creerDepotDotations(db);
     await depot.insererPlusieurs([
-      dotation({ anneeScolaire: '2026-2027' }),
-      dotation({ professeurId: 'p2', anneeScolaire: '2026-2027' }),
-      dotation({ anneeScolaire: '2025-2026' }),
+      dotation({ annee: '2026' }),
+      dotation({ professeurId: 'p2', annee: '2026' }),
+      dotation({ annee: '2025' }),
     ]);
-    assert.deepEqual(await depot.anneesConnues(), ['2025-2026', '2026-2027']);
+    assert.deepEqual(await depot.anneesConnues(), ['2025', '2026']);
   });
 });
 
 describe('depenses', () => {
-  const depense = (extra = {}) => ({ professeurId: 'p1', anneeScolaire: '2025-2026', montant: 500, ...extra });
+  const depense = (extra = {}) => ({ professeurId: 'p1', annee: '2025', montant: 500, ...extra });
 
   it('should create, read, update and delete', async () => {
     const depot = creerDepotDepenses(db);
@@ -230,10 +245,10 @@ describe('depenses', () => {
     const depot = creerDepotDepenses(db);
     await depot.creer(depense());
     await depot.creer(depense({ professeurId: 'p2' }));
-    await depot.creer(depense({ anneeScolaire: '2026-2027' }));
+    await depot.creer(depense({ annee: '2026' }));
     assert.equal((await depot.lister({})).length, 3);
-    assert.equal((await depot.lister({ annee: '2025-2026' })).length, 2);
-    assert.equal((await depot.lister({ annee: '2025-2026', professeurId: 'p1' })).length, 1);
+    assert.equal((await depot.lister({ annee: '2025' })).length, 2);
+    assert.equal((await depot.lister({ annee: '2025', professeurId: 'p1' })).length, 1);
     assert.equal((await depot.listerParProfesseur('p1')).length, 2);
   });
 });
@@ -242,9 +257,68 @@ describe('parametres', () => {
   it('should return null on a fresh database then the written config', async () => {
     const depot = creerDepotParametres(db);
     assert.equal(await depot.lire(), null);
-    await depot.ecrire({ anneeScolaireCourante: '2025-2026' });
-    await depot.ecrire({ anneeScolaireCourante: '2026-2027' });
-    assert.equal((await depot.lire()).anneeScolaireCourante, '2026-2027');
+    await depot.ecrire({ anneeCourante: '2025' });
+    await depot.ecrire({ anneeCourante: '2026' });
+    assert.equal((await depot.lire()).anneeCourante, '2026');
     assert.equal(await db.collection('parametres').countDocuments(), 1);
+  });
+});
+
+describe('annees', () => {
+  const fiche = (extra = {}) => ({
+    _id: '2027', elevesEcole: 140, montantAlloueForce: null, tauxParEleve: 5250, tauxAdministratif: 1250, partTranche1: 75, modifications: [], ...extra,
+  });
+
+  it('should create then read a year sheet by its year', async () => {
+    const depot = creerDepotAnnees(db);
+    await depot.creer(fiche());
+    const lue = await depot.lire('2027');
+    assert.equal(lue._id, '2027');
+    assert.equal(lue.elevesEcole, 140);
+    assert.equal(await depot.lire('2030'), null);
+  });
+
+  it('should reject a second sheet for the same year', async () => {
+    const depot = creerDepotAnnees(db);
+    await depot.creer(fiche());
+    await codeDuplication(depot.creer(fiche()));
+  });
+
+  it('should list sheets sorted by year', async () => {
+    const depot = creerDepotAnnees(db);
+    await depot.creer(fiche({ _id: '2027' }));
+    await depot.creer(fiche({ _id: '2026' }));
+    assert.deepEqual((await depot.lister()).map((f) => f._id), ['2026', '2027']);
+  });
+
+  it('should journal each changed field with its reason, and nothing when nothing changes', async () => {
+    const depot = creerDepotAnnees(db);
+    await depot.creer(fiche());
+    const maintenant = new Date('2027-03-01T09:00:00Z');
+    const maj = await depot.modifier('2027', { montantAlloueForce: 750000, elevesEcole: 140 }, 'devis', maintenant);
+    assert.equal(maj.montantAlloueForce, 750000);
+    assert.deepEqual(maj.modifications, [
+      { date: maintenant, champ: 'montantAlloueForce', ancienneValeur: null, nouvelleValeur: 750000, motif: 'devis' },
+    ]);
+    const inchangee = await depot.modifier('2027', { elevesEcole: 140 }, 'rien');
+    assert.equal(inchangee.modifications.length, 1);
+    assert.equal(await depot.modifier('2030', { elevesEcole: 1 }, 'x'), null);
+  });
+});
+
+describe('dotations, toutes années', () => {
+  it('should list every dotation', async () => {
+    const depot = creerDepotDotations(db);
+    await depot.insererPlusieurs([{ professeurId: 'p1', annee: '2026' }, { professeurId: 'p1', annee: '2027' }]);
+    assert.equal((await depot.listerTout()).length, 2);
+  });
+});
+
+describe('professeurs, ordre', () => {
+  it('should sort homonyms by identifier, so that ties in a split stay stable', async () => {
+    const depot = creerDepotProfesseurs(db);
+    const premier = await depot.creer({ nom: 'Martin', prenom: 'Léa' });
+    const second = await depot.creer({ nom: 'Martin', prenom: 'Léa' });
+    assert.deepEqual((await depot.lister()).map((p) => p._id), [premier._id, second._id].sort());
   });
 });

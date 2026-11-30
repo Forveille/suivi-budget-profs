@@ -18,14 +18,14 @@ describe('stockage des justificatifs', () => {
   afterEach(() => supprimerDossierTemporaire(dossier));
 
   const deposer = (extra = {}) => stockage.enregistrerDocument({
-    tampon: Buffer.from('contenu'), nomOrigine: 'Facture Été.pdf', typeMime: 'application/pdf', anneeScolaire: '2026-2027', idDepense: ID, ...extra,
+    tampon: Buffer.from('contenu'), nomOrigine: 'Facture Été.pdf', typeMime: 'application/pdf', annee: '2026', idDepense: ID, ...extra,
   });
 
   it('enregistrerDocument écrit sous le chemin attendu et rend ses métadonnées', async () => {
     const document = await deposer();
     assert.deepEqual(document, {
       nomOrigine: 'Facture Été.pdf',
-      cheminRelatif: `2026-2027/${ID}-Facture-Ete.pdf`,
+      cheminRelatif: `2026/${ID}-Facture-Ete.pdf`,
       taille: 7,
       typeMime: 'application/pdf',
     });
@@ -53,7 +53,7 @@ describe('stockage des justificatifs', () => {
   it('mettreAuRebut déplace le fichier sous supprimes sans jamais l’effacer', async () => {
     const document = await deposer();
     const rebut = await stockage.mettreAuRebut(document.cheminRelatif);
-    assert.match(rebut, new RegExp(`^2026-2027/supprimes/\\d{8}-\\d{6}-${ID}-Facture-Ete\\.pdf$`));
+    assert.match(rebut, new RegExp(`^2026/supprimes/\\d{8}-\\d{6}-${ID}-Facture-Ete\\.pdf$`));
     assert.deepEqual(await listerFichiers(dossier), [rebut]);
     assert.equal(await readFile(stockage.cheminAbsolu(rebut), 'utf8'), 'contenu');
   });
@@ -69,7 +69,7 @@ describe('stockage des justificatifs', () => {
         const document = await deposer({ tampon: Buffer.from(contenu) });
         rebuts.push(await stockage.mettreAuRebut(document.cheminRelatif));
       }
-      const cible = cheminRebut('2026-2027', `${ID}-Facture-Ete.pdf`, instant);
+      const cible = cheminRebut('2026', `${ID}-Facture-Ete.pdf`, instant);
       assert.equal(rebuts[0], cible);
       assert.equal(rebuts[1], cible.replace('.pdf', '-2.pdf'));
       assert.equal(rebuts[2], cible.replace('.pdf', '-3.pdf'));
@@ -82,26 +82,26 @@ describe('stockage des justificatifs', () => {
   });
 
   it('mettreAuRebut échoue sur un fichier absent sans rien créer', async () => {
-    await assert.rejects(stockage.mettreAuRebut(`2026-2027/${ID}-absent.pdf`), (e) => e.code === 'ENOENT');
+    await assert.rejects(stockage.mettreAuRebut(`2026/${ID}-absent.pdf`), (e) => e.code === 'ENOENT');
     assert.deepEqual(await listerFichiers(dossier), []);
   });
 
   it('deplacerVersAnnee déplace le fichier dans le dossier de la nouvelle année', async () => {
     const document = await deposer();
-    const nouveau = await stockage.deplacerVersAnnee(document.cheminRelatif, '2027-2028');
-    assert.equal(nouveau, `2027-2028/${ID}-Facture-Ete.pdf`);
+    const nouveau = await stockage.deplacerVersAnnee(document.cheminRelatif, '2027');
+    assert.equal(nouveau, `2027/${ID}-Facture-Ete.pdf`);
     assert.deepEqual(await listerFichiers(dossier), [nouveau]);
     assert.equal(await readFile(stockage.cheminAbsolu(nouveau), 'utf8'), 'contenu');
   });
 
   it('deplacerVersAnnee n’écrase pas un fichier de même nom dans l’année cible', async () => {
     const document = await deposer();
-    await mkdir(path.join(dossier, '2027-2028'), { recursive: true });
-    await writeFile(path.join(dossier, '2027-2028', `${ID}-Facture-Ete.pdf`), 'occupant');
-    const nouveau = await stockage.deplacerVersAnnee(document.cheminRelatif, '2027-2028');
-    assert.notEqual(nouveau, `2027-2028/${ID}-Facture-Ete.pdf`);
+    await mkdir(path.join(dossier, '2027'), { recursive: true });
+    await writeFile(path.join(dossier, '2027', `${ID}-Facture-Ete.pdf`), 'occupant');
+    const nouveau = await stockage.deplacerVersAnnee(document.cheminRelatif, '2027');
+    assert.notEqual(nouveau, `2027/${ID}-Facture-Ete.pdf`);
     assert.equal(await readFile(stockage.cheminAbsolu(nouveau), 'utf8'), 'contenu');
-    assert.equal(await readFile(path.join(dossier, '2027-2028', `${ID}-Facture-Ete.pdf`), 'utf8'), 'occupant');
+    assert.equal(await readFile(path.join(dossier, '2027', `${ID}-Facture-Ete.pdf`), 'utf8'), 'occupant');
   });
 
   it('deplacerVersAnnee refuse une année qui sortirait du dossier', async () => {
@@ -111,7 +111,7 @@ describe('stockage des justificatifs', () => {
   });
 
   it('cheminAbsolu refuse un chemin qui sort du dossier des documents', () => {
-    for (const piege of ['../secret.txt', '2026-2027/../../secret.txt', '/etc/passwd', '', undefined]) {
+    for (const piege of ['../secret.txt', '2026/../../secret.txt', '/etc/passwd', '', undefined]) {
       assert.throws(() => stockage.cheminAbsolu(piege), /hors du dossier/, String(piege));
     }
   });
@@ -138,14 +138,14 @@ describe('stockage des justificatifs', () => {
   it('servirDocument rend 404 quand le fichier a disparu du disque', async () => {
     const reponse = { header() { return this; }, send() { throw new Error('rien ne doit être envoyé'); } };
     await assert.rejects(
-      stockage.servirDocument(reponse, { nomOrigine: 'a.pdf', typeMime: 'application/pdf', cheminRelatif: `2026-2027/${ID}-a.pdf` }),
+      stockage.servirDocument(reponse, { nomOrigine: 'a.pdf', typeMime: 'application/pdf', cheminRelatif: `2026/${ID}-a.pdf` }),
       (e) => e.statut === 404,
     );
   });
 
   it('sans dossier configuré, aucune écriture n’est tentée', async () => {
     await assert.rejects(creerStockage().enregistrerDocument({
-      tampon: Buffer.from('x'), nomOrigine: 'a.pdf', typeMime: 'application/pdf', anneeScolaire: '2026-2027', idDepense: ID,
+      tampon: Buffer.from('x'), nomOrigine: 'a.pdf', typeMime: 'application/pdf', annee: '2026', idDepense: ID,
     }), /non configuré/);
   });
 });

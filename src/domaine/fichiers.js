@@ -54,10 +54,10 @@ function verifierSegment(valeur, champ) {
   }
 }
 
-export function cheminDocument(anneeScolaire, idDepense, nomOrigine) {
-  verifierSegment(anneeScolaire, 'anneeScolaire');
+export function cheminDocument(annee, idDepense, nomOrigine) {
+  verifierSegment(annee, 'annee');
   verifierSegment(idDepense, 'idDepense');
-  return `${anneeScolaire}/${idDepense}-${assainirNomFichier(nomOrigine)}`;
+  return `${annee}/${idDepense}-${assainirNomFichier(nomOrigine)}`;
 }
 
 function horodatageTriable(date) {
@@ -66,7 +66,7 @@ function horodatageTriable(date) {
     + `-${deux(date.getUTCHours())}${deux(date.getUTCMinutes())}${deux(date.getUTCSeconds())}`;
 }
 
-export function cheminRebut(anneeScolaire, nomOrigine, horodatage) {
-  verifierSegment(anneeScolaire, 'anneeScolaire');
-  return `${anneeScolaire}/supprimes/${horodatageTriable(horodatage)}-${assainirNomFichier(nomOrigine)}`;
+export function cheminRebut(annee, nomOrigine, horodatage) {
+  verifierSegment(annee, 'annee');
+  return `${annee}/supprimes/${horodatageTriable(horodatage)}-${assainirNomFichier(nomOrigine)}`;
 }

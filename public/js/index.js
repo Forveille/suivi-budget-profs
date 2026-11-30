@@ -11,9 +11,9 @@ if (moi.role === 'professeur') {
 
   try {
     const synthese = await appel('GET', '/api/synthese');
-    const texte = synthese.anneeScolaire === null
-      ? 'Aucune année scolaire n’est encore paramétrée.'
-      : `Année scolaire ${synthese.anneeScolaire} : ${enEuros(synthese.totaux.restant)} € restants sur l’ensemble des professeurs.`;
+    const texte = synthese.annee === null
+      ? 'Aucune année n’est encore paramétrée.'
+      : `Année ${synthese.annee} : ${enEuros(synthese.totaux.restant)} € restants sur l’ensemble des professeurs.`;
     document.getElementById('bandeau').replaceChildren(creer('mg-message', { variant: 'info' }, texte));
   } catch (erreur) {
     afficherErreur(erreur.message);
