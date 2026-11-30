@@ -264,7 +264,7 @@ describe('montants du front (public/js/commun.js)', async () => {
 });
 
 describe('décisions des écrans d’amorçage et d’administration (public/js/calculs.js)', async () => {
-  const { anneeDu, versCentimes, lireEffectif, ecartEffectifs, libelleTranche2, phraseDesactivation } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const { anneeDu, versCentimes, lireEffectif, ecartEffectifs, libelleTranche2, phraseDesactivation, motifExige, libellesMotif } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
 
   it('l’année est l’année civile de la date', () => {
     assert.equal(anneeDu(new Date(2026, 0, 1)), '2026');
@@ -311,6 +311,30 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
     assert.equal(phraseDesactivation(22361, 4), 'Sa tranche 2 de 223,61 € sera repartagée entre les 4 autres professeurs.');
     assert.equal(phraseDesactivation(22361, 1), 'Sa tranche 2 de 223,61 € sera reversée à l’autre professeur.');
     assert.equal(phraseDesactivation(0, 4), null);
+  });
+
+  it('motifExige : seulement si une valeur déjà saisie change, comme le serveur', () => {
+    assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: 25 }), false, 'rien ne change');
+    assert.equal(motifExige({ elevesTranche2: null }, { elevesTranche2: 23 }), false, 'remplir une valeur vide');
+    assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: 27 }), true, 'modifier une valeur saisie');
+    assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: null }), true, 'vider une valeur saisie');
+    assert.equal(motifExige({ reportActif: false }, { reportActif: true }), true, 'cocher le report');
+    assert.equal(motifExige({ montantAlloueForce: 750000 }, { montantAlloueForce: null }), true, 'revenir au calcul');
+    assert.equal(motifExige({ elevesTranche1: 25 }, {}), false, 'un champ absent de la saisie ne change pas');
+  });
+
+  it('libellesMotif : l’obligation se lit sur le libellé et l’aide du champ', () => {
+    assert.deepEqual(libellesMotif(true, 'aide'), { label: 'Motif (obligatoire)', aide: 'Une valeur déjà saisie a changé : indiquez pourquoi.' });
+    assert.deepEqual(libellesMotif(false, 'aide'), { label: 'Motif', aide: 'aide' });
+  });
+
+  it('les écrans affichent l’obligation du motif dès qu’une modification la déclenche', () => {
+    for (const fichier of ['administration.js', 'tranche2.js']) {
+      const source = readFileSync(join(DOSSIER_PUBLIC, 'js', fichier), 'utf8');
+      assert.match(source, /motifExige\(/, fichier);
+      assert.match(source, /setAttribute\('required', ''\)/, fichier);
+      assert.match(source, /removeAttribute\('required'\)/, fichier);
+    }
   });
 
   it('administration.html : tous les mg-form portent label-on-top', () => {

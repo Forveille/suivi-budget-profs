@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { ecartEffectifs, lireEffectif, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
+import { ecartEffectifs, libellesMotif, lireEffectif, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -228,6 +228,45 @@ const lireCase = (champ) => champ.value?.[0]?.value === true;
  */
 const reportSaisi = (champ, ligne) => (Array.isArray(champ.value) ? lireCase(champ) : ligne.reportActif === true);
 
+/** Le motif s'affiche obligatoire (astérisque) dès qu'une modification l'exige, et cesse de l'être sinon. */
+function marquerMotif(champ, exige) {
+  if (exige) champ.setAttribute('required', '');
+  else champ.removeAttribute('required');
+  const { label, aide } = libellesMotif(exige, 'Demandé seulement si une valeur déjà saisie change.');
+  champ.setAttribute('label', label);
+  champ.setAttribute('help-text', aide);
+}
+
+/** Calcul de l'année : élèves de l'école ou montant alloué déjà saisis et modifiés ? Une saisie illisible compte comme un changement. */
+function actualiserMotifAnnee() {
+  if (!vueAnnee) return;
+  let exige;
+  try {
+    const eleves = lireEffectif(lireValeur(champAnnee('eleves-ecole')));
+    const saisie = { montantAlloueForce: versCentimes(lireValeur(champAnnee('montant-alloue'))) };
+    if (eleves !== null) saisie.elevesEcole = eleves;
+    exige = motifExige({ elevesEcole: vueAnnee.elevesEcole, montantAlloueForce: vueAnnee.montantAlloueForce }, saisie);
+  } catch {
+    exige = true;
+  }
+  marquerMotif(champAnnee('motif-annee'), exige);
+}
+
+/** Effectifs : une ligne modifie-t-elle une valeur déjà saisie (effectif ou report) ? */
+function actualiserMotifDotations() {
+  const exige = lignesDotations.some((ligneSaisie) => {
+    try {
+      const corps = corpsLigne(ligneSaisie);
+      return corps !== null && motifExige(ligneSaisie.ligne, corps);
+    } catch {
+      return true;
+    }
+  });
+  marquerMotif(champMotifDotations, exige);
+}
+
+for (const identifiant of ['eleves-ecole', 'montant-alloue']) champAnnee(identifiant).addEventListener('value-change', actualiserMotifAnnee);
+
 function dessinerDetail() {
   const detail = par('detail-annee');
   const v = vueAnnee;
@@ -250,6 +289,7 @@ function dessinerDetail() {
   champAnnee('eleves-ecole').value = v.elevesEcole;
   champAnnee('montant-alloue').value = v.montantAlloueForce === null ? null : saisieEnEuros(v.montantAlloueForce);
   champAnnee('motif-annee').value = '';
+  marquerMotif(champAnnee('motif-annee'), false);
 }
 
 let lignesDotations = [];
@@ -267,6 +307,7 @@ function ligneDotation(ligne) {
   const tranche2 = champEffectif(`t2-${ligne.professeurId}`, `Élèves de ${nom} en tranche 2`, ligne.elevesTranche2, !ligne.actif);
   const report = creer('mg-input-checkbox', { identifier: `report-${ligne.professeurId}`, label: `Report du restant de ${nom}`, 'label-hide': '' });
   report.value = [{ title: `Reporter le restant de l’année précédente pour ${nom}`, value: ligne.reportActif }];
+  for (const champ of [tranche1, tranche2, report]) champ.addEventListener('value-change', actualiserMotifDotations);
 
   const tr = creer('tr');
   const cellule = (contenu) => {
@@ -323,6 +364,7 @@ async function chargerDotations() {
     'Aucun professeur actif : ajoutez-en un ci-dessus.',
   ));
   champMotifDotations.value = '';
+  marquerMotif(champMotifDotations, false);
 }
 
 formulaireAnnee.addEventListener('form-submit', async () => {

@@ -48,6 +48,26 @@ export function libelleTranche2(etat, montant) {
   return LIBELLES_TRANCHE2[etat] ?? `${enEuros(montant)} €`;
 }
 
+/**
+ * Le motif est-il obligatoire ? Même règle que le serveur : seulement si une valeur déjà saisie
+ * (non nulle) change ; remplir une valeur vide n'en demande pas. Seuls les champs de `saisie` comptent.
+ * @param {Record<string, unknown>} enregistre valeurs enregistrées
+ * @param {Record<string, unknown>} saisie valeurs saisies
+ */
+export function motifExige(enregistre, saisie) {
+  return Object.entries(saisie).some(([champ, valeur]) => (enregistre[champ] ?? null) !== null && enregistre[champ] !== valeur);
+}
+
+/**
+ * Libellé et aide du champ « Motif », selon qu'il est obligatoire : dans un mg-form à un seul champ,
+ * mg-components n'affiche pas d'astérisque, l'obligation doit donc se lire sur le champ lui-même.
+ */
+export function libellesMotif(exige, aideParDefaut) {
+  return exige
+    ? { label: 'Motif (obligatoire)', aide: 'Une valeur déjà saisie a changé : indiquez pourquoi.' }
+    : { label: 'Motif', aide: aideParDefaut };
+}
+
 /** L'effet d'une désactivation sur la tranche 2, annoncé avant confirmation ; `null` s'il n'en a pas. */
 export function phraseDesactivation(part2, autres) {
   if (!part2) return null;
