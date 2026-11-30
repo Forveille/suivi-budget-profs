@@ -44,7 +44,7 @@
       </mg-form>
       <div id="detail-annee"></div>
       <h3>Effectifs par professeur</h3>
-      <p class="aide" id="aide-dotations">Chaque professeur reçoit sa part de chaque tranche au prorata de ses élèves. Un motif est demandé dès qu’une valeur déjà saisie change. Cochez « Report » pour que la dotation suive le restant de l’année précédente.</p>
+      <p class="aide" id="aide-dotations">Chaque professeur reçoit sa part de chaque tranche au prorata de ses élèves. Un motif est demandé dès qu’une valeur déjà saisie change. Chaque année est indépendante : ce qui n’est pas dépensé ne passe pas à l’année suivante.</p>
       <div id="table-dotations"></div>
       <mg-form label-on-top id="formulaire-dotations" identifier="formulaire-dotations">
         <mg-input-text identifier="motif-dotations" label="Motif" help-text="Demandé seulement si une valeur déjà saisie change."></mg-input-text>
@@ -55,7 +55,7 @@
 
     <section class="section" aria-labelledby="titre-annee">
       <h2 id="titre-annee">Nouvelle année</h2>
-      <p>En décembre, créez l’année suivante : élèves de l’école, effectifs de janvier, et report éventuel du restant de chaque professeur.</p>
+      <p>En décembre, créez l’année suivante : élèves de l’école, et effectifs de janvier de chaque professeur.</p>
       <a class="lien-acces" href="cloture.html">Créer l’année suivante</a>
     </section>
   </main>

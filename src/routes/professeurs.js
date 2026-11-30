@@ -54,7 +54,7 @@ const vueProfesseur = (professeur, compte) => ({
 export async function routesProfesseurs(api, { obtenirDepots }) {
   /**
    * Un professeur qui part ne reçoit pas de tranche 2, et son reste de l'année courante (tranche 1
-   * + report − dépenses) est reversé à la tranche 2 des autres. Le montant est figé ici (champ
+   * − dépenses) est reversé à la tranche 2 des autres. Le montant est figé ici (champ
    * `reverse`, journalisé) : une dépense saisie ensuite ne le change plus. Un reste négatif ne
    * reverse rien. Ses années passées ne bougent pas.
    */

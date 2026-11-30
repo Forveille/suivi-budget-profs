@@ -123,7 +123,7 @@ describe('routes de la fiche d’année', () => {
     const effectifs = [...profs.map((p) => ({ professeurId: p._id, elevesTranche2: p.t2 })), { professeurId: nouveau._id, elevesTranche2: 10 }];
     assert.equal((await tranche2(effectifs)).statusCode, 200);
     const sienne = await db.collection('dotations').findOne({ professeurId: nouveau._id, annee: '2027' });
-    assert.deepEqual([sienne.elevesTranche1, sienne.elevesTranche2, sienne.reportActif], [null, 10, false]);
+    assert.deepEqual([sienne.elevesTranche1, sienne.elevesTranche2, 'reportActif' in sienne], [null, 10, false]);
     effectifs[0].elevesTranche2 = 24;
     assert.equal((await tranche2(effectifs)).statusCode, 400);
     assert.equal((await tranche2(effectifs, { motif: 'Correction' })).statusCode, 200);

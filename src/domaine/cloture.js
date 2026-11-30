@@ -1,5 +1,4 @@
 import { anneeSuivante } from './annees.js';
-import { restantPour } from './soldes.js';
 import { TAUX_DEFAUT, calculerRepartition } from './repartition.js';
 import { erreurConflit, erreurValidation } from '../erreurs.js';
 
@@ -9,22 +8,19 @@ export function estEffectif(valeur) {
 }
 
 /**
- * Prépare l'écran de création de l'année suivante : un professeur actif par ligne, avec
- * son restant réel sur l'année source (dotations enrichies de leurs parts) et son effectif
- * de tranche 1 proposé (celui de l'année source, ou `null`). Montants en centimes.
+ * Prépare l'écran de création de l'année suivante : un professeur actif par ligne, avec son
+ * effectif de tranche 1 proposé (celui de l'année source, ou `null`). Aucun restant ne passe
+ * d'une année à l'autre.
  */
-export function preparerCloture({ anneeSource, professeurs, dotationsParProfesseur, depensesParProfesseur, ficheSource }) {
+export function preparerCloture({ anneeSource, professeurs, dotationsParProfesseur, ficheSource }) {
   const lignes = professeurs
     .filter((professeur) => professeur.actif)
     .map(({ _id, nom, prenom }) => {
-      const dotations = dotationsParProfesseur[_id] ?? [];
-      const depenses = depensesParProfesseur[_id] ?? [];
-      const dotationSource = dotations.find((dotation) => dotation.annee === anneeSource);
+      const dotationSource = (dotationsParProfesseur[_id] ?? []).find((dotation) => dotation.annee === anneeSource);
       return {
         professeurId: _id,
         nom,
         prenom,
-        restant: restantPour(dotations, depenses, anneeSource),
         elevesTranche1Propose: dotationSource?.elevesTranche1 ?? null,
       };
     });
@@ -38,8 +34,8 @@ export function preparerCloture({ anneeSource, professeurs, dotationsParProfesse
 }
 
 /**
- * Construit la fiche et les dotations de l'année cible. On enregistre les effectifs et le
- * choix de report, jamais un montant : tout est dérivé à la lecture. Les taux sont recopiés
+ * Construit la fiche et les dotations de l'année cible. On enregistre les effectifs, jamais
+ * un montant : tout est dérivé à la lecture. Les taux sont recopiés
  * de l'année source, ou pris par défaut.
  */
 export function construireAnnee({ anneeCible, elevesEcole, montantAlloueForce, choix, ficheExistante, dotationsExistantes, ficheSource, maintenant = new Date() }) {
@@ -54,16 +50,13 @@ export function construireAnnee({ anneeCible, elevesEcole, montantAlloueForce, c
   }
 
   const dejaVus = new Set();
-  for (const { professeurId, elevesTranche1, reportActif } of choix) {
+  for (const { professeurId, elevesTranche1 } of choix) {
     if (!professeurId || dejaVus.has(professeurId)) {
       throw erreurValidation('Chaque choix doit désigner un professeur distinct.', { professeurId });
     }
     dejaVus.add(professeurId);
     if (!estEffectif(elevesTranche1)) {
       throw erreurValidation('Le champ « elevesTranche1 » doit être un nombre entier d’élèves, positif ou nul.', { professeurId, champ: 'elevesTranche1' });
-    }
-    if (typeof reportActif !== 'boolean') {
-      throw erreurValidation('Le choix de report doit être un booléen.', { professeurId });
     }
   }
 
@@ -74,12 +67,11 @@ export function construireAnnee({ anneeCible, elevesEcole, montantAlloueForce, c
   // Lève si le montant forcé ne couvre pas l'administratif : rien n'est construit.
   calculerRepartition(fiche, [], []);
 
-  const dotations = choix.map(({ professeurId, elevesTranche1, reportActif }) => ({
+  const dotations = choix.map(({ professeurId, elevesTranche1 }) => ({
     professeurId,
     annee: anneeCible,
     elevesTranche1,
     elevesTranche2: null,
-    reportActif,
     modifications: [],
     creeLe: maintenant,
   }));

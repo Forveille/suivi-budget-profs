@@ -60,7 +60,7 @@ function vueMontants(fiche, repartition, professeurs) {
 
 /**
  * Vue complète d'une année : montants, puis une ligne par professeur actif ou portant une
- * dotation sur l'année, avec ses effectifs, ses parts, son report et sa dotation totale.
+ * dotation sur l'année, avec ses effectifs, ses parts et sa dotation totale.
  */
 export async function vueAnnee(depots, annee) {
   const calculs = await chargerCalculs(depots);
@@ -80,10 +80,8 @@ export async function vueAnnee(depots, annee) {
         aUneDotation: dotation !== undefined,
         elevesTranche1: dotation?.elevesTranche1 ?? null,
         elevesTranche2: dotation?.elevesTranche2 ?? null,
-        reportActif: dotation?.reportActif === true,
         part1: dotation?.part1 ?? 0,
         part2: dotation?.part2 ?? 0,
-        report: solde?.report ?? 0,
         dotation: solde?.dotation ?? 0,
         reverse: solde?.reverse ?? 0,
         // Ce qui serait reversé s'il partait maintenant : son restant hors tranche 2, jamais négatif.
@@ -205,7 +203,7 @@ export async function routesFiches(api, { obtenirDepots }) {
       if (existante) {
         await depots.dotations.modifier(professeurId, annee, { elevesTranche2 }, motif);
       } else {
-        await depots.dotations.enregistrer({ professeurId, annee, elevesTranche1: null, elevesTranche2, reportActif: false, modifications: [], creeLe: new Date() });
+        await depots.dotations.enregistrer({ professeurId, annee, elevesTranche1: null, elevesTranche2, modifications: [], creeLe: new Date() });
       }
     }
     return vueAnnee(depots, annee);

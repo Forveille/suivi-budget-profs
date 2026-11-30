@@ -2,7 +2,7 @@ import { estAnneeValide } from '../domaine/annees.js';
 import { erreurIntrouvable, erreurValidation } from '../erreurs.js';
 import { chargerCalculs, soldesDe } from './chargement.js';
 
-const SOLDE_VIDE = { tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0 };
+const SOLDE_VIDE = { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 };
 
 /**
  * Où en sont les tranches de l'année : « à saisir » tant que l'école n'a pas ses élèves, « non répartie »
@@ -64,7 +64,7 @@ export async function routesMonEspace(api, { obtenirDepots, stockage }) {
       throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
 
-    // Le partage dépend des effectifs de tous ses collègues et le report de toute son histoire :
+    // Le partage dépend des effectifs de tous ses collègues :
     // on charge tout, mais seuls SES montants sortent de cette route (ni effectifs, ni parts d'autrui).
     const calculs = await chargerCalculs(depots);
     const soldes = soldesDe(calculs, professeur._id);
@@ -80,7 +80,6 @@ export async function routesMonEspace(api, { obtenirDepots, stockage }) {
       tranche1: solde.tranche1,
       tranche2: solde.tranche2,
       ...etatsDesTranches(calculs.repartitions.get(annee), annee, anneeCourante),
-      report: solde.report,
       dotation: solde.dotation,
       depense: solde.depense,
       restant: solde.restant,

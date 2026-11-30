@@ -109,16 +109,10 @@ export function sansDotation(ligne) {
   return !ligne || ligne.dotation === 0;
 }
 
-/**
- * « 542,30 € dont 42,30 € reportés » ; la part reportée, et le reste reversé à la tranche 2 par un
- * professeur parti, ne sont dits que lorsqu'ils existent.
- */
-export function decrireDotation({ dotation, report, reverse = 0 }) {
-  const details = [];
-  if (report) details.push(`${enEuros(report)} € reportés`);
-  if (reverse) details.push(`${enEuros(reverse)} € reversés à la tranche 2`);
+/** « 750,00 € dont 150,00 € reversés à la tranche 2 » : le reste d'un professeur parti n'est dit que s'il existe. */
+export function decrireDotation({ dotation, reverse = 0 }) {
   const total = `${enEuros(dotation)} €`;
-  return details.length === 0 ? total : `${total} dont ${details.join(' et ')}`;
+  return reverse ? `${total} dont ${enEuros(reverse)} € reversés à la tranche 2` : total;
 }
 
 /** Le montant saisi (en euros) dépasse-t-il le restant (en centimes) ? Une saisie vide ou illisible n'avertit pas. */
@@ -136,11 +130,6 @@ export function depasseLeRestant(saisie, restant) {
 /** L'année n'est pas la courante : corriger là, c'est corriger le passé. Sans année courante connue, rien à signaler. */
 export function horsAnneeCourante(annee, anneeCourante) {
   return Boolean(anneeCourante) && annee !== anneeCourante;
-}
-
-/** Une écriture sur une autre année que la courante (d'origine ou de destination) recalcule les reports suivants. */
-export function reportPeutChanger(anneeCourante, ...annees) {
-  return annees.some((annee) => horsAnneeCourante(annee, anneeCourante));
 }
 
 /**
@@ -176,9 +165,8 @@ const nomDe = ({ prenom, nom }) => `${prenom} ${nom}`;
 
 /**
  * Les choix de `POST /api/annees/cloture` : une entrée par professeur affiché, effectif vide compris.
- * `reportActif` est le choix de la case, jamais un reliquat : le report est recalculé côté serveur.
  * @param {{ professeurId: string, nom: string, prenom: string }[]} lignes
- * @param {Record<string, { eleves: string, reportActif?: boolean }>} saisies par identifiant de professeur
+ * @param {Record<string, { eleves: string }>} saisies par identifiant de professeur
  */
 export function construireChoix(lignes, saisies) {
   return lignes.map((ligne) => {
@@ -189,7 +177,7 @@ export function construireChoix(lignes, saisies) {
     } catch {
       throw new Error(`Le nombre d’élèves de ${nomDe(ligne)} est illisible : saisissez un nombre entier.`);
     }
-    return { professeurId: ligne.professeurId, elevesTranche1, reportActif: saisie?.reportActif === true };
+    return { professeurId: ligne.professeurId, elevesTranche1 };
   });
 }
 

@@ -1,7 +1,4 @@
-import { anneePrecedente } from './annees.js';
 import { calculerRepartition } from './repartition.js';
-
-const PROFONDEUR_MAX = 50;
 
 /**
  * Ajoute à chaque dotation ses parts de tranche 1 et 2 (`part1`, `part2`, en centimes),
@@ -34,47 +31,27 @@ export function enrichirDotations(fiches, dotations, ordre) {
 /**
  * Calcule le solde de chaque année connue (dotations ou dépenses) d'un professeur.
  * Les dotations portent leurs parts calculées (`part1`, `part2`, voir `enrichirDotations`).
- * Tous les montants sont des entiers en centimes. Rien n'est stocké : le report
- * d'une année est toujours le restant réel de l'année précédente.
- * Les clés de l'objet rendu sont triées par année croissante.
+ * Tous les montants sont des entiers en centimes. Chaque année est indépendante : aucun
+ * restant ne passe d'une année à l'autre. Les clés de l'objet rendu sont triées par année croissante.
  */
 export function calculerSoldes(dotations, depenses) {
-  const dotationParAnnee = new Map();
-  for (const dotation of dotations) dotationParAnnee.set(dotation.annee, dotation);
-
+  const dotationParAnnee = new Map(dotations.map((dotation) => [dotation.annee, dotation]));
   const depenseParAnnee = new Map();
   for (const { annee, montant } of depenses) {
     depenseParAnnee.set(annee, (depenseParAnnee.get(annee) ?? 0) + montant);
   }
 
-  const soldes = new Map();
-
-  function soldePour(annee, profondeur) {
-    if (soldes.has(annee)) return soldes.get(annee);
-
+  const annees = [...new Set([...dotationParAnnee.keys(), ...depenseParAnnee.keys()])].sort();
+  return Object.fromEntries(annees.map((annee) => {
     const dotationAnnee = dotationParAnnee.get(annee);
     const tranche1 = dotationAnnee?.part1 ?? 0;
     const tranche2 = dotationAnnee?.part2 ?? 0;
     const depense = depenseParAnnee.get(annee) ?? 0;
     // Reste reversé à la tranche 2 au départ du professeur : il ne lui appartient plus.
     const reverse = dotationAnnee?.reverse ?? 0;
-
-    let report = 0;
-    if (dotationAnnee?.reportActif && profondeur < PROFONDEUR_MAX) {
-      const precedente = anneePrecedente(annee);
-      if (dotationParAnnee.has(precedente)) report = soldePour(precedente, profondeur + 1).restant;
-    }
-
-    const dotation = tranche1 + tranche2 + report;
-    const solde = { annee, tranche1, tranche2, report, dotation, depense, reverse, restant: dotation - depense - reverse };
-    soldes.set(annee, solde);
-    return solde;
-  }
-
-  // Du plus ancien au plus récent : l'année précédente est déjà mémoïsée, la garde ne coupe
-  // donc que les cycles (année malformée) et jamais une chaîne valide.
-  const annees = [...new Set([...dotationParAnnee.keys(), ...depenseParAnnee.keys()])].sort();
-  return Object.fromEntries(annees.map((annee) => [annee, soldePour(annee, 0)]));
+    const dotation = tranche1 + tranche2;
+    return [annee, { annee, tranche1, tranche2, dotation, depense, reverse, restant: dotation - depense - reverse }];
+  }));
 }
 
 export function restantPour(dotations, depenses, annee) {

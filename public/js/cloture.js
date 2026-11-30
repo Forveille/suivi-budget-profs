@@ -31,12 +31,9 @@ let minuterie = null;
 
 // ---------------------------------------------------------------- Lecture de la saisie
 
-// mg-input-checkbox porte une liste d'options ; la nôtre n'en a qu'une.
-const lireCase = (champ) => champ.value?.[0]?.value === true;
-
 function lireSaisies() {
   const saisies = {};
-  for (const [identifiant, { eleves, report }] of controles) saisies[identifiant] = { eleves: lireValeur(eleves), reportActif: lireCase(report) };
+  for (const [identifiant, { eleves }] of controles) saisies[identifiant] = { eleves: lireValeur(eleves) };
   return saisies;
 }
 
@@ -72,12 +69,7 @@ function dessinerApercu(vue) {
   const ecart = ecartEffectifs(vue.elevesTranche1Total, vue.elevesEcole);
   if (ecart) contenu.push(creer('mg-message', { variant: 'warning' }, `Tranche 1 : ${ecart}.`));
   par('apercu-annee').replaceChildren(...contenu);
-  for (const { professeurId, part1 } of vue.lignes) {
-    const ligne = preparation.lignes.find((l) => l.professeurId === professeurId);
-    const reporte = lireCase(controles.get(professeurId).report);
-    const total = part1 + (reporte ? ligne.restant : 0);
-    apercus.get(professeurId).textContent = reporte ? `${euros(part1)}, soit ${euros(total)} avec le report` : euros(part1);
-  }
+  for (const { professeurId, part1 } of vue.lignes) apercus.get(professeurId).textContent = euros(part1);
 }
 
 async function actualiserApercu() {
@@ -107,12 +99,12 @@ function programmerApercu() {
 
 // ---------------------------------------------------------------- Dessin
 
-function construireTable(lignes, anneeSource, anneeCible) {
+function construireTable(lignes, anneeCible) {
   const conteneur = creer('mg-table', { 'full-width': '' });
   const table = creer('table');
-  table.append(creer('caption', {}, `Restants de l’année ${anneeSource} et effectifs de janvier ${anneeCible}`));
+  table.append(creer('caption', {}, `Effectifs de janvier ${anneeCible}`));
   const entete = creer('tr');
-  for (const titre of ['Professeur', `Restant ${anneeSource}`, 'Élèves en tranche 1', 'Report', 'Tranche 1 (aperçu)']) entete.append(creer('th', { scope: 'col' }, titre));
+  for (const titre of ['Professeur', 'Élèves en tranche 1', 'Tranche 1 (aperçu)']) entete.append(creer('th', { scope: 'col' }, titre));
   const enTete = creer('thead');
   enTete.append(entete);
   const corps = creer('tbody');
@@ -132,26 +124,16 @@ function ligneProfesseur(ligne) {
     min: '0',
   });
   eleves.value = ligne.elevesTranche1Propose;
-  const report = creer('mg-input-checkbox', {
-    identifier: `report-${ligne.professeurId}`,
-    label: `Report du restant de ${nom}`,
-    'label-hide': '',
-  });
-  report.value = [{ title: `Reporter le restant de ${nom}`, value: false }];
-  controles.set(ligne.professeurId, { eleves, report });
+  controles.set(ligne.professeurId, { eleves });
   const apercu = creer('span', {}, '—');
   apercus.set(ligne.professeurId, apercu);
 
   // Ces événements ne font que redemander l'aperçu : le signal nul de l'initialisation est sans effet.
   eleves.addEventListener('value-change', programmerApercu);
-  report.addEventListener('value-change', programmerApercu);
 
-  const cellules = [creer('td', {}, nom), creer('td'), creer('td'), creer('td'), creer('td')];
-  // La table vit dans le shadow DOM de mg-table, qui réécrit le `part` des cellules : seul un `part` posé sur un enfant survit.
-  cellules[1].append(ligne.restant < 0 ? creer('span', { part: 'restant-negatif' }, euros(ligne.restant)) : document.createTextNode(euros(ligne.restant)));
-  cellules[2].append(eleves);
-  cellules[3].append(report);
-  cellules[4].append(apercu);
+  const cellules = [creer('td', {}, nom), creer('td'), creer('td')];
+  cellules[1].append(eleves);
+  cellules[2].append(apercu);
   const tr = creer('tr');
   tr.append(...cellules);
   return tr;
@@ -181,7 +163,7 @@ function dessiner() {
   const explication = creer(
     'p',
     { class: 'aide' },
-    'Cocher « Reporter » enregistre un choix, pas un montant : le report est recalculé à partir du restant réel de l’année précédente. Si vous corrigez ensuite une dépense de l’année passée, les dotations suivantes se réajustent d’elles-mêmes. La tranche 2 se saisira en septembre.',
+    'Chaque année est indépendante : ce qui n’a pas été dépensé en ' + anneeSource + ' ne passe pas en ' + anneeCible + '. La tranche 2 se saisira en septembre.',
   );
   const bouton = creer('mg-button', { variant: 'primary', id: 'demander-cloture' }, `Créer l’année ${anneeCible}…`);
   bouton.addEventListener('click', demanderConfirmation);
@@ -192,7 +174,7 @@ function dessiner() {
     ecole,
     creer('div', { id: 'apercu-annee', 'aria-live': 'polite' }),
     creer('h2', { class: 'section' }, 'Les professeurs'),
-    lignes.length === 0 ? creer('p', {}, 'Aucun professeur actif : l’année sera créée sans dotation.') : construireTable(lignesTable, anneeSource, anneeCible),
+    lignes.length === 0 ? creer('p', {}, 'Aucun professeur actif : l’année sera créée sans dotation.') : construireTable(lignesTable, anneeCible),
     explication,
     actions,
   );
@@ -276,7 +258,7 @@ try {
     afficherMessage('Aucune année courante n’est définie : il n’y a pas d’année à clôturer.', 'warning');
   } else {
     preparation = await appel('GET', `/api/annees/cloture?annee=${encodeURIComponent(anneeCourante)}`);
-    par('introduction').textContent = `Vous créez l’année ${preparation.anneeCible}, à partir de ${preparation.anneeSource} : indiquez le nombre d’élèves de l’école, puis, pour chaque professeur actif, ses élèves de janvier et si son restant est reporté. Un restant négatif peut être reporté : l’année démarre alors amputée du dépassement.`;
+    par('introduction').textContent = `Vous créez l’année ${preparation.anneeCible}, à partir de ${preparation.anneeSource} : indiquez le nombre d’élèves de l’école, puis, pour chaque professeur actif, ses élèves de janvier.`;
     dessiner();
   }
 } catch (erreur) {

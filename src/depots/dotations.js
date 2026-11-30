@@ -1,7 +1,7 @@
 import { inserer, modifierAvecJournal, versObjetSimple } from './commun.js';
 
 /**
- * Dépôt des dotations : effectifs de tranche 1 et 2 et choix de report d'un professeur
+ * Dépôt des dotations : effectifs de tranche 1 et 2 d'un professeur
  * pour une année. `modifier` journalise chaque champ réellement changé.
  * @param {import('mongodb').Db} db
  */

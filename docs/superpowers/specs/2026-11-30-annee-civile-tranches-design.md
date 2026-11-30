@@ -347,8 +347,8 @@ commanditaire a confirmé que ces essais peuvent être effacés.
 
 Décidé avec le gestionnaire le 30 novembre 2026.
 
-- À la désactivation, le reste de l'année courante du professeur (tranche 1 +
-  report − dépenses, sa tranche 2 étant retirée) est **reversé** : il s'ajoute
+- À la désactivation, le reste de l'année courante du professeur (tranche 1 −
+  dépenses, sa tranche 2 étant retirée) est **reversé** : il s'ajoute
   aux 25 % de la tranche 2 et se partage entre les professeurs actifs, au
   prorata de leurs élèves de septembre.
 - Le montant est **figé** à la désactivation (champ `reverse` de la dotation,
@@ -366,3 +366,17 @@ Décidé avec le gestionnaire le 30 novembre 2026.
 
 Approches écartées : recalculer le reste en continu (une facture tardive ferait
 baisser après coup des parts déjà annoncées aux professeurs).
+
+## Ajout : plus aucun report
+
+Décidé avec le gestionnaire le 30 novembre 2026. Remplace tout ce qui précède
+sur le report.
+
+- Chaque année est indépendante : le restant d'une année ne passe jamais sur la
+  suivante. `dotation = part1 + part2`, `restant = dotation − dépenses − reversé`.
+- La case « Report » disparaît de l'administration et de l'écran de création de
+  l'année suivante ; cet écran ne montre plus les restants de l'année close.
+- L'API refuse `reportActif` (400, « chaque année est indépendante ») ; les
+  champs `reportActif` déjà stockés sont ignorés.
+- Il n'y a pas de facture après le départ d'un professeur : le montant reversé
+  reste donc celui calculé à la désactivation.

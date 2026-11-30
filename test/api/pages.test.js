@@ -333,7 +333,6 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
     assert.equal(motifExige({ elevesTranche2: null }, { elevesTranche2: 23 }), false, 'remplir une valeur vide');
     assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: 27 }), true, 'modifier une valeur saisie');
     assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: null }), true, 'vider une valeur saisie');
-    assert.equal(motifExige({ reportActif: false }, { reportActif: true }), true, 'cocher le report');
     assert.equal(motifExige({ montantAlloueForce: 750000 }, { montantAlloueForce: null }), true, 'revenir au calcul');
     assert.equal(motifExige({ elevesTranche1: 25 }, {}), false, 'un champ absent de la saisie ne change pas');
   });
@@ -410,18 +409,17 @@ describe('décisions de l’écran de saisie (public/js/calculs.js)', async () =
     assert.equal(dateDuJour(new Date(2026, 0, 1, 0, 5)), '2026-01-01');
   });
 
-  it('decrireDotation précise la part reportée seulement quand elle n’est pas nulle', () => {
+  it('decrireDotation précise le reste reversé seulement quand il n’est pas nul', () => {
     const normalise = (texte) => texte.replace(/\s/g, ' ');
-    assert.equal(normalise(decrireDotation({ dotation: 54230, report: 4230 })), '542,30 € dont 42,30 € reportés');
-    assert.equal(normalise(decrireDotation({ dotation: 150000, report: 0 })), '1 500,00 €');
-    assert.equal(normalise(decrireDotation({ dotation: 75000, report: 0, reverse: 15000 })), '750,00 € dont 150,00 € reversés à la tranche 2');
-    assert.equal(normalise(decrireDotation({ dotation: 54230, report: 4230, reverse: 100 })), '542,30 € dont 42,30 € reportés et 1,00 € reversés à la tranche 2');
+    assert.equal(normalise(decrireDotation({ dotation: 150000 })), '1 500,00 €');
+    assert.equal(normalise(decrireDotation({ dotation: 150000, reverse: 0 })), '1 500,00 €');
+    assert.equal(normalise(decrireDotation({ dotation: 75000, reverse: 15000 })), '750,00 € dont 150,00 € reversés à la tranche 2');
   });
 
   it('sansDotation : pas de ligne, ou une dotation nulle', () => {
     assert.equal(sansDotation(undefined), true);
-    assert.equal(sansDotation({ dotation: 0, report: 0 }), true);
-    assert.equal(sansDotation({ dotation: 100, report: 0 }), false);
+    assert.equal(sansDotation({ dotation: 0 }), true);
+    assert.equal(sansDotation({ dotation: 100 }), false);
   });
 
   it('depasseLeRestant : strictement au-dessus du restant, saisie illisible ou vide sans avertissement', () => {
@@ -502,7 +500,7 @@ describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensem
 });
 
 describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', async () => {
-  const { champsModifies, horsAnneeCourante, reportPeutChanger } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const { champsModifies, horsAnneeCourante } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
   const depense = { professeurId: 'p1', annee: '2026', date: '2026-09-04', libelle: 'Ramette', montant: 1250 };
 
   it('horsAnneeCourante : vrai dès que l’année affichée n’est pas la courante, faux si on ne connaît pas la courante', () => {
@@ -510,13 +508,6 @@ describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', 
     assert.equal(horsAnneeCourante('2026', '2026'), false);
     assert.equal(horsAnneeCourante('2025', null), false);
     assert.equal(horsAnneeCourante('2025', undefined), false);
-  });
-
-  it('reportPeutChanger : l’année d’origine OU l’année cible hors courante suffit', () => {
-    assert.equal(reportPeutChanger('2026', '2026', '2026'), false);
-    assert.equal(reportPeutChanger('2026', '2025', '2025'), true);
-    assert.equal(reportPeutChanger('2026', '2026', '2025'), true, 'on déplace une dépense vers le passé');
-    assert.equal(reportPeutChanger('2026', '2025', '2026'), true, 'on la rapatrie depuis le passé');
   });
 
   it('champsModifies : rien si rien ne change, et un montant écrit autrement n’est pas un changement', () => {
@@ -605,7 +596,7 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
 
   it('chaque contrôle d’une ligne porte le nom du professeur dans son nom accessible', () => {
     assert.match(script, /label: `[^`]*\$\{nom}/, 'le champ d’effectif');
-    assert.match(script, /title: `[^`]*\$\{nom}/, 'la case à cocher');
+    assert.doesNotMatch(script, /mg-input-checkbox/, 'plus de case de report');
   });
 
   it('la route de clôture est appelée une seule fois, après vidage de la cible (pas de double soumission)', () => {
@@ -615,19 +606,17 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
     assert.ok(avantRequete.includes('envoiEnCours = true'));
   });
 
-  it('la saisie est lue sur les contrôles (pas dans les événements, nuls à l’initialisation), jamais un reliquat n’est envoyé, le report est expliqué comme un choix', () => {
+  it('la saisie est lue sur les contrôles (pas dans les événements, nuls à l’initialisation), sans aucun report', () => {
     assert.match(script, /function lireSaisies/);
     assert.doesNotMatch(script, /evenement.detail/);
-    assert.match(script, /pas un montant : le report est recalculé/);
-    assert.doesNotMatch(script, /reportActif:\s*[a-z]*\.restant/);
+    assert.doesNotMatch(script, /reportActif/);
   });
 
   it('l’aperçu du partage est demandé à l’API, jamais recalculé ici', () => {
     assert.match(script, /'\/api\/annees\/apercu'/);
   });
 
-  it('le restant négatif passe par un part, et un 409 a son propre message', () => {
-    assert.ok(script.includes("part: 'restant-negatif'"));
+  it('un 409 a son propre message', () => {
     assert.match(script, /statut === 409/);
     assert.match(script, /professeurIds/);
   });
@@ -636,26 +625,20 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
 describe('décisions de l’écran de création d’année (public/js/calculs.js)', async () => {
   const { construireChoix, nommerProfesseurs } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
   const lignes = [
-    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', restant: 4285, elevesTranche1Propose: 25 },
-    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', restant: -1500, elevesTranche1Propose: null },
+    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', elevesTranche1Propose: 25 },
+    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', elevesTranche1Propose: null },
   ];
 
-  it('construireChoix : une entrée par ligne, effectifs entiers ou vides, reportActif booléen', () => {
-    const choix = construireChoix(lignes, { a: { eleves: '25', reportActif: true }, b: { eleves: '', reportActif: false } });
+  it('construireChoix : une entrée par ligne, effectifs entiers ou vides, rien d’autre', () => {
+    const choix = construireChoix(lignes, { a: { eleves: '25' }, b: { eleves: '' } });
     assert.deepEqual(choix, [
-      { professeurId: 'a', elevesTranche1: 25, reportActif: true },
-      { professeurId: 'b', elevesTranche1: null, reportActif: false },
+      { professeurId: 'a', elevesTranche1: 25 },
+      { professeurId: 'b', elevesTranche1: null },
     ]);
   });
 
-  it('construireChoix : n’envoie jamais le restant, et une case jamais touchée vaut false', () => {
-    const [premier] = construireChoix(lignes.slice(0, 1), { a: { eleves: '1' } });
-    assert.equal(premier.reportActif, false);
-    assert.deepEqual(Object.keys(premier).sort(), ['elevesTranche1', 'professeurId', 'reportActif']);
-  });
-
   it('construireChoix : refuse un effectif illisible en nommant le professeur', () => {
-    assert.throws(() => construireChoix(lignes, { a: { eleves: '2,5', reportActif: false }, b: { eleves: '1', reportActif: false } }), /Claire Martin/);
+    assert.throws(() => construireChoix(lignes, { a: { eleves: '2,5' }, b: { eleves: '1' } }), /Claire Martin/);
   });
 
   it('nommerProfesseurs : remplace les identifiants par des noms, garde un repli pour un inconnu', () => {
@@ -789,5 +772,13 @@ describe('saisie d’un montant existant (public/js/calculs.js)', async () => {
     assert.equal(saisieEnEuros(5), '0.05');
     assert.equal(saisieEnEuros(123456789), '1234567.89');
     assert.equal(saisieEnEuros(1250), '12.50');
+  });
+});
+
+describe('aucun report : chaque année est indépendante', () => {
+  it('aucun écran ne parle de report ni ne l’envoie', () => {
+    for (const fichier of ['administration.html', 'cloture.html', 'js/administration.js', 'js/cloture.js', 'js/vue-ensemble.js', 'js/calculs.js', 'js/mon-espace.js', 'js/saisie.js']) {
+      assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, fichier), 'utf8'), /report/i, fichier);
+    }
   });
 });

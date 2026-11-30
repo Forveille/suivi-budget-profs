@@ -4,7 +4,7 @@ import { erreurValidation } from '../erreurs.js';
 import { chargerCalculs, soldesDe } from './chargement.js';
 import { vueReversements } from './fiches.js';
 
-const SOLDE_VIDE = { tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, reverse: 0, restant: 0 };
+const SOLDE_VIDE = { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, reverse: 0, restant: 0 };
 
 /** Le détail du calcul de l'année, sans aucune part individuelle. */
 const vueRepartition = (repartition, professeurs) => {
@@ -53,8 +53,7 @@ export async function routesSynthese(api, { obtenirDepots }) {
       return { annee: null, repartition: vueRepartition(calculerRepartition(null, [], []), []), lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } };
     }
 
-    // Le partage d'une année dépend de tous les professeurs, et son report du restant de la
-    // précédente : on charge donc tout, en masse (`chargerCalculs`).
+    // Le partage d'une année dépend de tous les professeurs : on charge donc tout, en masse (`chargerCalculs`).
     const calculs = await chargerCalculs(depots);
     const depensesDuProfesseur = parProfesseur(calculs.depenses);
     const avecDotation = new Set(calculs.dotations.filter((d) => d.annee === annee).map((d) => d.professeurId));
@@ -74,7 +73,6 @@ export async function routesSynthese(api, { obtenirDepots }) {
         actif: professeur.actif,
         tranche1: solde.tranche1,
         tranche2: solde.tranche2,
-        report: solde.report,
         dotation: solde.dotation,
         depense: solde.depense,
         reverse: solde.reverse,

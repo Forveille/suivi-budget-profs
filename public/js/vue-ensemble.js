@@ -1,6 +1,6 @@
 import { appel, envoyerFormulaire } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { saisieEnEuros, champsModifies, decrireDotation, designerDepense, horsAnneeCourante, libelleEnveloppe2, reportPeutChanger } from './calculs.js';
+import { saisieEnEuros, champsModifies, decrireDotation, designerDepense, horsAnneeCourante, libelleEnveloppe2 } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('vue-ensemble', moi);
@@ -190,18 +190,11 @@ async function charger() {
 
 const recharger = () => charger().catch((erreur) => afficherErreur(erreur.message));
 
-/** Après une écriture : le succès, la mise en garde sur les reports si besoin, puis la synthèse relue. */
-async function terminerEcriture(succes, anneesTouchees) {
+/** Après une écriture : le succès, puis la synthèse relue. */
+async function terminerEcriture(succes) {
   effacerMessages();
   const zone = par('messages');
   zone.append(creer('mg-message', { variant: 'success' }, succes));
-  if (reportPeutChanger(anneeCourante, ...anneesTouchees)) {
-    zone.append(creer(
-      'mg-message',
-      { variant: 'warning' },
-      'Cette correction porte sur une autre année que l’année courante : les dotations des années suivantes ont pu changer, car le report est recalculé. Vérifiez-les.',
-    ));
-  }
   try {
     await charger();
   } catch (erreur) {
@@ -266,10 +259,7 @@ formulaire.addEventListener('form-submit', async () => {
     return;
   }
   fermer(modalModification);
-  await terminerEcriture(
-    `Dépense « ${modifications.libelle ?? depense.libelle} » modifiée.`,
-    [annee, modifications.annee ?? annee],
-  );
+  await terminerEcriture(`Dépense « ${modifications.libelle ?? depense.libelle} » modifiée.`);
 });
 
 // ---------------------------------------------------------------- Supprimer
@@ -297,7 +287,7 @@ par('confirmer-suppression').addEventListener('click', async () => {
     return;
   }
   fermer(modalSuppression);
-  await terminerEcriture(`Dépense « ${depense.libelle} » (${euros(depense.montant)}) supprimée.`, [annee]);
+  await terminerEcriture(`Dépense « ${depense.libelle} » (${euros(depense.montant)}) supprimée.`);
 });
 
 // ---------------------------------------------------------------- Démarrage
