@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import fastifyCookie from '@fastify/cookie';
 import { ErreurApplicative } from './erreurs.js';
 import { creerHookAutorisation } from './autorisation.js';
+import { creerDepotAnnees } from './depots/annees.js';
 import { creerDepotComptes } from './depots/comptes.js';
 import { creerDepotDepenses } from './depots/depenses.js';
 import { creerDepotDotations } from './depots/dotations.js';
@@ -47,6 +48,7 @@ const creerDepots = (db) => (db
     parametres: creerDepotParametres(db),
     dotations: creerDepotDotations(db),
     depenses: creerDepotDepenses(db),
+    annees: creerDepotAnnees(db),
   }
   : null);
 

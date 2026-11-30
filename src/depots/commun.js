@@ -50,3 +50,24 @@ export async function inserer(collection, document) {
   const { insertedId } = await collection.insertOne({ ...document });
   return versObjetSimple({ ...document, _id: insertedId });
 }
+
+/**
+ * Modifie un document trouvé par `filtre` en journalisant, dans `modifications`, chaque champ
+ * réellement changé (avec son motif). Rend le document à jour (`_id` en chaîne), ou null s'il n'existe pas.
+ * @param {import('mongodb').Collection} collection
+ * @param {object} filtre
+ * @param {object} champs
+ * @param {string} motif
+ * @param {Date} maintenant
+ */
+export async function modifierAvecJournal(collection, filtre, champs, motif, maintenant) {
+  const actuel = await collection.findOne(filtre);
+  if (!actuel) return null;
+  const entrees = Object.entries(champs)
+    .filter(([champ, valeur]) => (actuel[champ] ?? null) !== valeur)
+    .map(([champ, nouvelleValeur]) => ({ date: maintenant, champ, ancienneValeur: actuel[champ] ?? null, nouvelleValeur, motif }));
+  if (entrees.length > 0) {
+    await collection.updateOne({ _id: actuel._id }, { $set: champs, $push: { modifications: { $each: entrees } } });
+  }
+  return versObjetSimple(await collection.findOne({ _id: actuel._id }));
+}

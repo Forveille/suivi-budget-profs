@@ -2,10 +2,10 @@ import { connecter, creerIndex, fermer } from '../../src/base.js';
 
 const URI = process.env.MONGO_URI ?? 'mongodb://127.0.0.1:27018';
 const NOM_BASE_TEST = process.env.MONGO_BASE_TEST ?? 'suivi-budget-profs-test';
-const COLLECTIONS = ['professeurs', 'comptes', 'sessions', 'dotations', 'depenses', 'parametres'];
+const COLLECTIONS = ['professeurs', 'comptes', 'sessions', 'dotations', 'depenses', 'parametres', 'annees'];
 
 /**
- * Connecte la base de test, vide les six collections et recrée les index.
+ * Connecte la base de test, vide les sept collections et recrée les index.
  * @returns {Promise<import('mongodb').Db>}
  */
 export async function avantChaque() {

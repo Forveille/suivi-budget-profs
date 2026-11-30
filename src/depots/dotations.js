@@ -1,40 +1,24 @@
-import { inserer, versObjetSimple } from './commun.js';
+import { inserer, modifierAvecJournal, versObjetSimple } from './commun.js';
 
 /**
- * Dépôt des dotations. `modifier` journalise chaque champ réellement changé.
+ * Dépôt des dotations : effectifs de tranche 1 et 2 et choix de report d'un professeur
+ * pour une année. `modifier` journalise chaque champ réellement changé.
  * @param {import('mongodb').Db} db
  */
 export function creerDepotDotations(db) {
   const collection = db.collection('dotations');
   const lister = async (filtre) => (await collection.find(filtre).toArray()).map(versObjetSimple);
   const parProfesseurEtAnnee = async (professeurId, annee) =>
-    versObjetSimple(await collection.findOne({ professeurId, annee: annee }));
+    versObjetSimple(await collection.findOne({ professeurId, annee }));
 
   return {
-    listerParAnnee: (annee) => lister({ annee: annee }),
+    listerTout: () => lister({}),
+    listerParAnnee: (annee) => lister({ annee }),
     listerParProfesseur: (professeurId) => lister({ professeurId }),
     parProfesseurEtAnnee,
     enregistrer: (dotation) => inserer(collection, dotation),
-    async modifier(professeurId, annee, champs, motif, maintenant = new Date()) {
-      const actuelle = await collection.findOne({ professeurId, annee: annee });
-      if (!actuelle) return null;
-      const entrees = Object.entries(champs)
-        .filter(([champ, valeur]) => actuelle[champ] !== valeur)
-        .map(([champ, nouvelleValeur]) => ({
-          date: maintenant,
-          champ,
-          ancienneValeur: actuelle[champ],
-          nouvelleValeur,
-          motif,
-        }));
-      if (entrees.length > 0) {
-        await collection.updateOne(
-          { _id: actuelle._id },
-          { $set: champs, $push: { modifications: { $each: entrees } } },
-        );
-      }
-      return parProfesseurEtAnnee(professeurId, annee);
-    },
+    modifier: (professeurId, annee, champs, motif, maintenant = new Date()) =>
+      modifierAvecJournal(collection, { professeurId, annee }, champs, motif, maintenant),
     async insererPlusieurs(dotations) {
       if (dotations.length > 0) await collection.insertMany(dotations.map((d) => ({ ...d })));
     },
