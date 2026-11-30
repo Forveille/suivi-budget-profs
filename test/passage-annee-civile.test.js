@@ -52,6 +52,17 @@ describe('passage à l’année civile', () => {
     assert.deepEqual(await readdir(path.join(dossier, 'documents')), []);
   });
 
+  it('passe même quand un professeur a deux anciennes dotations, et pose ensuite les nouveaux index', async () => {
+    // L'état réel : l'ancien index, et deux dotations d'un même professeur sans champ « annee ».
+    await db.collection('dotations').dropIndex('professeurId_1_annee_1');
+    await db.collection('dotations').createIndex({ professeurId: 1, anneeScolaire: 1 }, { unique: true });
+    await db.collection('dotations').insertOne({ professeurId: 'p1', anneeScolaire: '2027-2028', montantInitial: 7500, reportActif: false });
+    await passer();
+    const noms = (await db.collection('dotations').indexes()).map((index) => index.name);
+    assert.ok(noms.includes('professeurId_1_annee_1'), noms.join(', '));
+    assert.ok(!noms.some((nom) => nom.includes('anneeScolaire')), noms.join(', '));
+  });
+
   it('refuse une année mal formée et ne touche à rien sans confirmation', async () => {
     await assert.rejects(passer({ annee: '2026-2027' }), /année/i);
     await assert.rejects(passer({ confirmer: async () => false }), /annulé/i);

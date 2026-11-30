@@ -30,6 +30,11 @@ async function supprimerIndexAnciens(db) {
  * @returns {Promise<void>}
  */
 export async function creerIndex(db) {
+  // Les anciennes dotations n'ont pas de champ « annee » : l'index unique les verrait toutes à null
+  // et échouerait au premier professeur qui en a deux. On le dit plutôt que de laisser un E11000.
+  if (await db.collection('dotations').findOne({ anneeScolaire: { $exists: true } }, { projection: { _id: 1 } })) {
+    throw new Error('La base contient encore des données de l’ancienne année scolaire. Arrêtez l’application, lancez « npm run sauvegarde », puis « npm run passage-annee-civile -- 2026 ».');
+  }
   await supprimerIndexAnciens(db);
   await db.collection('comptes').createIndex({ identifiant: 1 }, { unique: true });
   await db.collection('comptes').createIndex({ professeurId: 1 });

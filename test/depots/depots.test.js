@@ -35,6 +35,11 @@ describe('base', () => {
     assert.ok(!noms.some((nom) => nom.includes('anneeScolaire')), noms.join(', '));
     await db.collection('dotations').insertMany([{ professeurId: 'p', annee: '2026' }, { professeurId: 'p', annee: '2027' }]);
   });
+
+  it('should refuse old school-year dotations with a message that names the migration command', async () => {
+    await db.collection('dotations').insertOne({ professeurId: 'p', anneeScolaire: '2026-2027', montantInitial: 7500 });
+    await assert.rejects(creerIndex(db), /npm run passage-annee-civile/);
+  });
 });
 
 describe('professeurs', () => {

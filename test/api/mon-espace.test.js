@@ -250,6 +250,13 @@ describe('espace professeur', () => {
       assert.equal(corps.tranche2Etat, 'non-repartie');
     });
 
+    it('une tranche 1 sans aucun effectif saisi est « non répartie », pas 0 €', async () => {
+      await fiche('2026');
+      await effectifs(anne, '2026', null);
+      const corps = (await monEspace('?annee=2026')).json();
+      assert.deepEqual([corps.tranche1Etat, corps.tranche2Etat], ['non-repartie', 'en-septembre']);
+    });
+
     it('une année sans fiche est « à saisir », et le restant vaut report moins dépenses', async () => {
       await fiche('2025');
       await effectifs(anne, '2025', 140);

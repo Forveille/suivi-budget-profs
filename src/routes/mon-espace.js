@@ -5,7 +5,8 @@ import { chargerCalculs, soldesDe } from './chargement.js';
 const SOLDE_VIDE = { tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0 };
 
 /**
- * Où en sont les tranches de l'année : « à saisir » tant que l'école n'a pas ses élèves ;
+ * Où en sont les tranches de l'année : « à saisir » tant que l'école n'a pas ses élèves, « non répartie »
+ * tant qu'aucun effectif n'est saisi ;
  * la tranche 2 non répartie s'annonce « en septembre » sur l'année courante seulement.
  */
 function etatsDesTranches(repartition, annee, anneeCourante) {
@@ -13,7 +14,9 @@ function etatsDesTranches(repartition, annee, anneeCourante) {
   let tranche2Etat = 'non-repartie';
   if (repartition.tranche2Repartie) tranche2Etat = 'repartie';
   else if (annee === anneeCourante) tranche2Etat = 'en-septembre';
-  return { tranche1Etat: 'repartie', tranche2Etat };
+  // Sans aucun effectif de janvier, l'enveloppe 1 n'est versée à personne : « non répartie », pas 0 €.
+  const tranche1Etat = repartition.elevesTranche1Total > 0 ? 'repartie' : 'non-repartie';
+  return { tranche1Etat, tranche2Etat };
 }
 
 /** Un seul refus pour le justificatif : inconnu, mal formé, sans fichier ou appartenant à un collègue. */

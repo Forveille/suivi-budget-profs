@@ -108,7 +108,8 @@ npm run sauvegarde
 npm run passage-annee-civile -- 2026
 ```
 
-Elle demande confirmation (tapez `oui`). Ensuite, dans **Administration**, saisissez le nombre d'élèves de l'école 2026 et les effectifs de chaque professeur ;
+Arrêtez d’abord l’application (`Ctrl+C`) : tant que la base contient des données de l’ancienne année scolaire, elle refuse de s’y connecter et le dit dans son journal.
+La commande demande confirmation (tapez `oui`). Ensuite, dans **Administration**, saisissez le nombre d'élèves de l'école 2026 et les effectifs de chaque professeur ;
 en décembre, créez 2027 avec **Nouvelle année**.
 
 ## Si le gestionnaire a perdu son mot de passe

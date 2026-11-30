@@ -2,6 +2,7 @@ import { mkdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { creerIndex } from '../src/base.js';
 import { estAnneeValide } from '../src/domaine/annees.js';
 
 const deuxChiffres = (n) => String(n).padStart(2, '0');
@@ -27,6 +28,8 @@ export async function passerEnAnneeCivile({ db, racineProjet, dossierDocuments, 
   if (!(await confirmer(question))) throw new Error('Passage annulé : rien n’a été modifié.');
 
   for (const nom of ['dotations', 'depenses', 'annees']) await db.collection(nom).deleteMany({});
+  // Les index se posent après l'effacement : sur les anciennes dotations, l'index unique (professeur, année) échouerait.
+  await creerIndex(db);
   await db.collection('parametres').replaceOne({ _id: 'config' }, { anneeCourante: annee }, { upsert: true });
 
   const avaitDesDocuments = await existe(documents);
@@ -47,12 +50,10 @@ async function confirmerAuTerminal(question) {
 
 async function principal() {
   await import('dotenv/config');
-  const { connecter, creerIndex, fermer } = await import('../src/base.js');
+  const { connecter, fermer } = await import('../src/base.js');
   const racineProjet = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   try {
     const db = await connecter({ uri: process.env.MONGO_URI, nomBase: process.env.MONGO_BASE });
-    // Retire au passage les anciens index sur l'année scolaire.
-    await creerIndex(db);
     const { dossierRemplace } = await passerEnAnneeCivile({
       db,
       racineProjet,

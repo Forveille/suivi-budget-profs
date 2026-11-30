@@ -22,7 +22,7 @@ function encartSolde() {
   const restant = creer('p', { class: 'solde__restant' }, 'Restant : ');
   restant.append(restantEnAlerte(espace.restant) ? creer('span', { class: 'solde__alerte' }, euros(espace.restant)) : document.createTextNode(euros(espace.restant)));
   carte.append(
-    creer('p', {}, `Tranche 1 (janvier) : ${espace.tranche1Etat === 'a-saisir' ? 'À saisir' : euros(espace.tranche1)}`),
+    creer('p', {}, `Tranche 1 (janvier) : ${libelleTranche2(espace.tranche1Etat, espace.tranche1)}`),
     creer('p', {}, `Tranche 2 (septembre) : ${libelleTranche2(espace.tranche2Etat, espace.tranche2)}`),
     creer('p', {}, sansDotation(espace) ? 'Aucune dotation enregistrée pour cette année.' : `Dotation de l’année : ${decrireDotation(espace)}`),
     creer('p', {}, `Déjà dépensé : ${euros(espace.depense)}`),

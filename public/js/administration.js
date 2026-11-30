@@ -239,7 +239,7 @@ function dessinerDetail() {
   ajouter('Montant alloué', alloue);
   ajouter('Administratif', euros(v.administratif));
   ajouter('À partager', euros(v.aPartager));
-  ajouter('Tranche 1 (janvier, 75 %)', euros(v.enveloppe1));
+  ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
   ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? euros(v.enveloppe2) : `${euros(v.enveloppe2)}, non répartie`);
   const contenu = [liste];
   const ecart = ecartEffectifs(v.elevesTranche1Total, v.elevesEcole);
