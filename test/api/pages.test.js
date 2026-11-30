@@ -86,7 +86,7 @@ describe('pages du front', () => {
   it('l’administration a trois sections h2 sous son h1 unique ; ni elle ni l’amorçage n’ont de <form> natif', () => {
     const source = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
     const titres = [...source.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    assert.deepEqual(titres, ['Professeurs et comptes', 'Dotations', 'Nouvelle année']);
+    assert.deepEqual(titres, ['Professeurs et comptes', 'Année et dotations', 'Nouvelle année']);
     for (const page of ['amorcage', 'administration', 'saisie']) {
       assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8'), /<form[\s>]/i, `${page}.html : mg-form, jamais <form>`);
     }
@@ -264,7 +264,7 @@ describe('montants du front (public/js/commun.js)', async () => {
 });
 
 describe('décisions des écrans d’amorçage et d’administration (public/js/calculs.js)', async () => {
-  const { anneeDu, versCentimes, montantChange } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const { anneeDu, versCentimes, lireEffectif, ecartEffectifs, libelleTranche2, phraseDesactivation } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
 
   it('l’année est l’année civile de la date', () => {
     assert.equal(anneeDu(new Date(2026, 0, 1)), '2026');
@@ -286,14 +286,31 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
     for (const saisie of ['-5', 'abc', '1,234']) assert.throws(() => versCentimes(saisie), Error, saisie);
   });
 
-  it('montantChange ne demande un motif que si le montant diffère de celui enregistré', () => {
-    assert.equal(montantChange('1500.00', 150000), false, 'même montant, autre écriture');
-    assert.equal(montantChange('1 500', 150000), false);
-    assert.equal(montantChange('1600', 150000), true);
-    assert.equal(montantChange('0', 150000), true, 'passer à zéro est un changement');
-    assert.equal(montantChange('0,00', 0), false);
-    assert.equal(montantChange('', 150000), true, 'vider le champ est un changement');
-    assert.equal(montantChange('abc', 150000), true, 'saisie illisible : pas de faux « inchangé »');
+  it('lireEffectif : vide → null, entier positif ou nul, sinon une erreur', () => {
+    assert.equal(lireEffectif(''), null);
+    assert.equal(lireEffectif('  '), null);
+    assert.equal(lireEffectif('0'), 0);
+    assert.equal(lireEffectif(' 25 '), 25);
+    for (const saisie of ['25.5', '25,5', '-1', 'abc', '1e3']) assert.throws(() => lireEffectif(saisie), /Nombre d’élèves invalide/, saisie);
+  });
+
+  it('ecartEffectifs : signale un écart avec l’école, rien si égal ou si l’école est vide', () => {
+    assert.equal(ecartEffectifs(138, 140), '138 élèves répartis pour 140 dans l’école');
+    assert.equal(ecartEffectifs(140, 140), null);
+    assert.equal(ecartEffectifs(12, null), null);
+  });
+
+  it('libelleTranche2 : un libellé par état, le montant quand elle est répartie', () => {
+    assert.equal(libelleTranche2('en-septembre', 0), 'En septembre');
+    assert.equal(libelleTranche2('non-repartie', 0), 'Non répartie');
+    assert.equal(libelleTranche2('a-saisir', 0), 'À saisir');
+    assert.equal(libelleTranche2('repartie', 22361), '223,61 €');
+  });
+
+  it('phraseDesactivation : annonce le repartage de la tranche 2, rien sans tranche 2', () => {
+    assert.equal(phraseDesactivation(22361, 4), 'Sa tranche 2 de 223,61 € sera repartagée entre les 4 autres professeurs.');
+    assert.equal(phraseDesactivation(22361, 1), 'Sa tranche 2 de 223,61 € sera reversée à l’autre professeur.');
+    assert.equal(phraseDesactivation(0, 4), null);
   });
 
   it('administration.html : tous les mg-form portent label-on-top', () => {
@@ -546,7 +563,7 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
   const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'cloture.js'), 'utf8');
 
   it('chaque contrôle d’une ligne porte le nom du professeur dans son nom accessible', () => {
-    assert.match(script, /label: `[^`]*\$\{nom}/, 'le champ de montant');
+    assert.match(script, /label: `[^`]*\$\{nom}/, 'le champ d’effectif');
     assert.match(script, /title: `[^`]*\$\{nom}/, 'la case à cocher');
   });
 
@@ -564,6 +581,10 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
     assert.doesNotMatch(script, /reportActif:\s*[a-z]*\.restant/);
   });
 
+  it('l’aperçu du partage est demandé à l’API, jamais recalculé ici', () => {
+    assert.match(script, /'\/api\/annees\/apercu'/);
+  });
+
   it('le restant négatif passe par un part, et un 409 a son propre message', () => {
     assert.ok(script.includes("part: 'restant-negatif'"));
     assert.match(script, /statut === 409/);
@@ -571,45 +592,63 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
   });
 });
 
-describe('décisions de l’écran de clôture (public/js/calculs.js)', async () => {
-  const { dotationTotale, construireChoix, nommerProfesseurs } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+describe('décisions de l’écran de création d’année (public/js/calculs.js)', async () => {
+  const { construireChoix, nommerProfesseurs } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
   const lignes = [
-    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', restant: 4285, montantPropose: 70000 },
-    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', restant: -1500, montantPropose: 0 },
+    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', restant: 4285, elevesTranche1Propose: 25 },
+    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', restant: -1500, elevesTranche1Propose: null },
   ];
 
-  it('dotationTotale : montant seul sans report, montant + restant avec report', () => {
-    assert.equal(dotationTotale(68200, 4285, false), 68200);
-    assert.equal(dotationTotale(68200, 4285, true), 72485);
-  });
-
-  it('dotationTotale : un restant négatif reporté ampute la dotation, il ne l’augmente pas', () => {
-    assert.equal(dotationTotale(50000, -1500, true), 48500);
-    assert.equal(dotationTotale(50000, -1500, false), 50000);
-  });
-
-  it('construireChoix : une entrée par ligne, montants en centimes, reportActif booléen, zéro admis', () => {
-    const choix = construireChoix(lignes, { a: { montant: '700,00', reportActif: true }, b: { montant: '0', reportActif: false } });
+  it('construireChoix : une entrée par ligne, effectifs entiers ou vides, reportActif booléen', () => {
+    const choix = construireChoix(lignes, { a: { eleves: '25', reportActif: true }, b: { eleves: '', reportActif: false } });
     assert.deepEqual(choix, [
-      { professeurId: 'a', montantInitial: 70000, reportActif: true },
-      { professeurId: 'b', montantInitial: 0, reportActif: false },
+      { professeurId: 'a', elevesTranche1: 25, reportActif: true },
+      { professeurId: 'b', elevesTranche1: null, reportActif: false },
     ]);
   });
 
   it('construireChoix : n’envoie jamais le restant, et une case jamais touchée vaut false', () => {
-    const [premier] = construireChoix(lignes.slice(0, 1), { a: { montant: '1' } });
+    const [premier] = construireChoix(lignes.slice(0, 1), { a: { eleves: '1' } });
     assert.equal(premier.reportActif, false);
-    assert.deepEqual(Object.keys(premier).sort(), ['montantInitial', 'professeurId', 'reportActif']);
+    assert.deepEqual(Object.keys(premier).sort(), ['elevesTranche1', 'professeurId', 'reportActif']);
   });
 
-  it('construireChoix : refuse un montant vide ou illisible en nommant le professeur', () => {
-    assert.throws(() => construireChoix(lignes, { a: { montant: '', reportActif: false }, b: { montant: '1', reportActif: false } }), /Claire Martin/);
-    assert.throws(() => construireChoix(lignes, { a: { montant: '1', reportActif: false }, b: { montant: 'abc', reportActif: false } }), /Paul Durand/);
-    assert.throws(() => construireChoix(lignes, { a: { montant: '1', reportActif: false } }), /Paul Durand/);
+  it('construireChoix : refuse un effectif illisible en nommant le professeur', () => {
+    assert.throws(() => construireChoix(lignes, { a: { eleves: '2,5', reportActif: false }, b: { eleves: '1', reportActif: false } }), /Claire Martin/);
   });
 
   it('nommerProfesseurs : remplace les identifiants par des noms, garde un repli pour un inconnu', () => {
     assert.deepEqual(nommerProfesseurs(['b', 'zz'], lignes), ['Paul Durand', 'un professeur inconnu']);
+  });
+});
+
+describe('écran de la tranche 2 (public/tranche2.html)', () => {
+  const source = readFileSync(join(DOSSIER_PUBLIC, 'tranche2.html'), 'utf8');
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'tranche2.js'), 'utf8');
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('GET /tranche2.html est servie avec son script', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/tranche2.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.body, /src="js\/tranche2\.js"/);
+    assert.equal((await app.inject({ method: 'GET', url: '/js/tranche2.js' })).statusCode, 200);
+  });
+
+  it('pas de <form> natif ; l’aperçu passe par l’API, la validation est envoyée une seule fois', () => {
+    assert.doesNotMatch(source, /<form[\s>]/i);
+    assert.match(script, /'\/api\/annees\/apercu'/);
+    assert.equal(script.match(/appel\('PUT', `\/api\/annees\/\$\{[^}]+}\/tranche2`/g)?.length, 1);
+    assert.match(script, /envoiEnCours = true/);
+  });
+
+  it('préremplit l’effectif de septembre avec celui de janvier, et nomme le professeur dans chaque champ', () => {
+    assert.match(script, /elevesTranche2 \?\? ligne\.elevesTranche1/);
+    assert.match(script, /label: `[^`]*\$\{nom}/);
   });
 });
 
@@ -701,32 +740,8 @@ describe('décisions de l’écran « Mon espace » (public/js/calculs.js)', asy
   });
 });
 
-describe('dotations : report corrigeable et montant vidé (public/js/calculs.js)', async () => {
-  const { dotationChange, corpsDotation, saisieEnEuros } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
-  const dotation = { montantInitial: 25000, reportActif: false };
-
-  it('dotationChange : un montant vidé n’exige pas de motif, un montant ou un report modifié si', () => {
-    assert.equal(dotationChange('', dotation, false), false, 'montant vidé : rien à motiver');
-    assert.equal(dotationChange('250,00', dotation, false), false);
-    assert.equal(dotationChange('250.01', dotation, false), true);
-    assert.equal(dotationChange('', dotation, true), true, 'report coché : changement même sans montant');
-    assert.equal(dotationChange('250.00', { montantInitial: 25000, reportActif: true }, false), true, 'report décoché');
-    assert.equal(dotationChange('abc', dotation, false), true, 'saisie illisible : compte comme un changement');
-  });
-
-  it('corpsDotation : null si rien ne change, montant conservé si vidé, report transmis', () => {
-    assert.equal(corpsDotation('250.00', dotation, false), null);
-    assert.equal(corpsDotation('', dotation, false), null, 'montant vidé sans autre changement : ligne ignorée');
-    assert.deepEqual(corpsDotation('', dotation, true), { montantInitial: 25000, reportActif: true }, 'montant vidé + report : on garde le montant');
-    assert.deepEqual(corpsDotation('300', dotation, false), { montantInitial: 30000, reportActif: false });
-    assert.deepEqual(corpsDotation('0', dotation, true), { montantInitial: 0, reportActif: true });
-    assert.deepEqual(corpsDotation('250', { montantInitial: 25000, reportActif: true }, false), { montantInitial: 25000, reportActif: false }, 'décocher une case erronée');
-  });
-
-  it('corpsDotation : sans dotation, une saisie vide ne crée rien et le report démarre à false', () => {
-    assert.equal(corpsDotation('', undefined, false), null);
-    assert.deepEqual(corpsDotation('120,50', undefined, false), { montantInitial: 12050, reportActif: false });
-  });
+describe('saisie d’un montant existant (public/js/calculs.js)', async () => {
+  const { saisieEnEuros } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
 
   it('saisieEnEuros écrit des centimes entiers en euros, sans espace ni flottant', () => {
     assert.equal(saisieEnEuros(0), '0.00');

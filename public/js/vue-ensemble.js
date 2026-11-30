@@ -121,9 +121,9 @@ function lignesProfesseur(ligne) {
   const principale = creer('tr');
   const nom = cellule(nomComplet(ligne));
   if (!ligne.actif) nom.append(' (inactif)');
-  principale.append(nom, cellule(decrireDotation(ligne)), cellule(euros(ligne.depense)), celluleRestant(ligne.restant));
+  principale.append(nom, cellule(euros(ligne.tranche1)), cellule(euros(ligne.tranche2)), cellule(decrireDotation(ligne)), cellule(euros(ligne.depense)), celluleRestant(ligne.restant));
   const detail = creer('tr');
-  const celluleDetail = creer('td', { colspan: '4' });
+  const celluleDetail = creer('td', { colspan: '6' });
   celluleDetail.append(detailDepenses(ligne));
   detail.append(celluleDetail);
   return [principale, detail];
@@ -142,7 +142,15 @@ function dessiner() {
       `Vous consultez l’année ${synthese.annee}, qui n’est pas l’année courante (${anneeCourante}) : toute correction porte sur le passé.`,
     ));
   }
-  const { lignes, totaux } = synthese;
+  const { lignes, totaux, repartition } = synthese;
+  if (repartition?.complete) {
+    const tranche2 = repartition.tranche2Repartie ? euros(repartition.enveloppe2) : `${euros(repartition.enveloppe2)}, répartie en septembre`;
+    par('bandeau-annee').append(creer(
+      'p',
+      { class: 'aide' },
+      `Montant alloué : ${euros(repartition.montantAlloue)}, dont ${euros(repartition.administratif)} d’administratif. À partager : ${euros(repartition.aPartager)}, soit ${euros(repartition.enveloppe1)} en tranche 1 et ${tranche2} en tranche 2.`,
+    ));
+  }
   if (lignes.length === 0) {
     zoneSynthese.replaceChildren(creer('p', {}, 'Aucune dotation ni dépense sur cette année.'));
     return;
@@ -150,13 +158,15 @@ function dessiner() {
   const pied = creer('tr');
   pied.append(
     creer('th', { scope: 'row' }, 'Total'),
+    cellule(euros(totaux.tranche1)),
+    cellule(euros(totaux.tranche2)),
     cellule(euros(totaux.dotation)),
     cellule(euros(totaux.depense)),
     celluleRestant(totaux.restant),
   );
   zoneSynthese.replaceChildren(construireTable(
     `Dotations, dépenses et restants de l’année ${synthese.annee}`,
-    ['Professeur', 'Dotation', 'Dépensé', 'Restant'],
+    ['Professeur', 'Tranche 1', 'Tranche 2', 'Dotation', 'Dépensé', 'Restant'],
     lignes.flatMap(lignesProfesseur),
     pied,
   ));

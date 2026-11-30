@@ -1,4 +1,4 @@
-// Décisions des écrans d'amorçage et d'administration, sans DOM : testables depuis Node.
+// Décisions des écrans, sans DOM : testables depuis Node.
 import { enCentimes, enEuros } from './commun.js';
 
 const ZERO_EN_EUROS = /^0+(?:[.,]0{1,2})?$/;
@@ -23,47 +23,38 @@ export function saisieEnEuros(centimes) {
   return enEuros(centimes).replace(/\s/g, '').replace(',', '.');
 }
 
-/**
- * Une dotation existante change-t-elle (montant et/ou report) ? Un montant vidé ne compte pas :
- * il signifie « ne pas toucher au montant », et ne doit donc pas exiger de motif. Une saisie
- * illisible compte comme un changement de montant.
- * @param {string} saisie montant saisi, en euros
- * @param {{ montantInitial: number, reportActif: boolean }} dotation
- * @param {boolean} reportSaisi état de la case de report
- */
-export function dotationChange(saisie, dotation, reportSaisi) {
-  if (reportSaisi !== dotation.reportActif) return true;
-  try {
-    const centimes = versCentimes(saisie);
-    return centimes !== null && centimes !== dotation.montantInitial;
-  } catch {
-    return true;
-  }
+// ---------------------------------------------------------------- Effectifs et tranches
+
+const ENTIER = /^\d+$/;
+
+/** Saisie d'un nombre d'élèves : vide → `null` (non saisi) ; sinon un entier positif ou nul, ou une `Error`. */
+export function lireEffectif(saisie) {
+  const texte = String(saisie ?? '').trim();
+  if (texte === '') return null;
+  if (!ENTIER.test(texte) || !Number.isSafeInteger(Number(texte))) throw new Error('Nombre d’élèves invalide : saisissez un nombre entier.');
+  return Number(texte);
 }
 
-/**
- * Corps du PUT /api/dotations à envoyer pour une ligne, ou `null` si rien n'est à enregistrer.
- * Sans dotation existante, une saisie vide ne crée rien et le report démarre à `false`.
- * Lève une `Error` pour un montant illisible.
- * @param {string} saisie
- * @param {{ montantInitial: number, reportActif: boolean } | undefined} dotation
- * @param {boolean} reportSaisi
- */
-export function corpsDotation(saisie, dotation, reportSaisi) {
-  const centimes = versCentimes(saisie);
-  if (!dotation) return centimes === null ? null : { montantInitial: centimes, reportActif: false };
-  const montantInitial = centimes ?? dotation.montantInitial;
-  if (montantInitial === dotation.montantInitial && reportSaisi === dotation.reportActif) return null;
-  return { montantInitial, reportActif: reportSaisi };
+/** « 138 élèves répartis pour 140 dans l’école », ou `null` si les effectifs couvrent l'école (ou si elle n'a pas d'élèves saisis). */
+export function ecartEffectifs(total, elevesEcole) {
+  if (elevesEcole === null || elevesEcole === undefined || total === elevesEcole) return null;
+  return `${total} élèves répartis pour ${elevesEcole} dans l’école`;
 }
 
-/** Le montant saisi diffère-t-il du montant enregistré ? Une saisie illisible compte comme un changement. */
-export function montantChange(saisie, montantInitial) {
-  try {
-    return versCentimes(saisie) !== montantInitial;
-  } catch {
-    return true;
-  }
+const LIBELLES_TRANCHE2 = { 'en-septembre': 'En septembre', 'non-repartie': 'Non répartie', 'a-saisir': 'À saisir' };
+
+/** Ce qu'affiche la case « Tranche 2 » : son montant une fois répartie, sinon où elle en est. */
+export function libelleTranche2(etat, montant) {
+  return LIBELLES_TRANCHE2[etat] ?? `${enEuros(montant)} €`;
+}
+
+/** L'effet d'une désactivation sur la tranche 2, annoncé avant confirmation ; `null` s'il n'en a pas. */
+export function phraseDesactivation(part2, autres) {
+  if (!part2) return null;
+  const montant = `${enEuros(part2)} €`;
+  return autres === 1
+    ? `Sa tranche 2 de ${montant} sera reversée à l’autre professeur.`
+    : `Sa tranche 2 de ${montant} sera repartagée entre les ${autres} autres professeurs.`;
 }
 
 // ---------------------------------------------------------------- Écran de saisie d'une dépense
@@ -134,35 +125,26 @@ export function designerDepense({ libelle, date, montant }, nomProfesseur, rang,
   return `la dépense « ${libelle} » du ${date}, ${enEuros(montant)} €, de ${nomProfesseur} (${rang} sur ${total})`;
 }
 
-// ---------------------------------------------------------------- Écran de clôture d'année
-
-/**
- * Dotation totale de l'année suivante, en centimes : le montant saisi, plus le restant si on le reporte.
- * Un restant négatif reporté retranche le dépassement : l'année démarre amputée.
- */
-export function dotationTotale(montantInitial, restant, reportActif) {
-  return montantInitial + (reportActif ? restant : 0);
-}
+// ---------------------------------------------------------------- Écran de création de l'année suivante
 
 const nomDe = ({ prenom, nom }) => `${prenom} ${nom}`;
 
 /**
- * Le corps de `POST /api/annees/cloture` : une entrée par professeur affiché, même à montant nul.
+ * Les choix de `POST /api/annees/cloture` : une entrée par professeur affiché, effectif vide compris.
  * `reportActif` est le choix de la case, jamais un reliquat : le report est recalculé côté serveur.
  * @param {{ professeurId: string, nom: string, prenom: string }[]} lignes
- * @param {Record<string, { montant: string, reportActif?: boolean }>} saisies par identifiant de professeur
+ * @param {Record<string, { eleves: string, reportActif?: boolean }>} saisies par identifiant de professeur
  */
 export function construireChoix(lignes, saisies) {
   return lignes.map((ligne) => {
     const saisie = saisies[ligne.professeurId];
-    let montantInitial;
+    let elevesTranche1;
     try {
-      montantInitial = versCentimes(saisie?.montant);
+      elevesTranche1 = lireEffectif(saisie?.eleves);
     } catch {
-      throw new Error(`La dotation de ${nomDe(ligne)} est illisible : saisissez un montant en euros, par exemple 700,00.`);
+      throw new Error(`Le nombre d’élèves de ${nomDe(ligne)} est illisible : saisissez un nombre entier.`);
     }
-    if (montantInitial === null) throw new Error(`Saisissez la dotation de ${nomDe(ligne)} (0 si elle n’en a pas).`);
-    return { professeurId: ligne.professeurId, montantInitial, reportActif: saisie.reportActif === true };
+    return { professeurId: ligne.professeurId, elevesTranche1, reportActif: saisie?.reportActif === true };
   });
 }
 

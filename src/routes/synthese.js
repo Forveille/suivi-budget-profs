@@ -47,7 +47,7 @@ export async function routesSynthese(api, { obtenirDepots }) {
       throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
     if (annee === null) {
-      return { annee: null, repartition: vueRepartition(calculerRepartition(null, [], [])), lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } };
+      return { annee: null, repartition: vueRepartition(calculerRepartition(null, [], [])), lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } };
     }
 
     // Le partage d'une année dépend de tous les professeurs, et son report du restant de la
@@ -84,7 +84,13 @@ export async function routesSynthese(api, { obtenirDepots }) {
       annee,
       repartition: vueRepartition(calculs.repartitions.get(annee) ?? calculerRepartition(fiche, [], [])),
       lignes,
-      totaux: { dotation: sommeDe(lignes, 'dotation'), depense: sommeDe(lignes, 'depense'), restant: sommeDe(lignes, 'restant') },
+      totaux: {
+        tranche1: sommeDe(lignes, 'tranche1'),
+        tranche2: sommeDe(lignes, 'tranche2'),
+        dotation: sommeDe(lignes, 'dotation'),
+        depense: sommeDe(lignes, 'depense'),
+        restant: sommeDe(lignes, 'restant'),
+      },
     };
   });
 }

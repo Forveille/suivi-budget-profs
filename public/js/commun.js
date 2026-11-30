@@ -64,7 +64,8 @@ const ENTREES_ADMINISTRATEUR = [
   { page: 'saisie', href: 'saisie.html', libelle: 'Saisir une dépense' },
   { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
   { page: 'administration', href: 'administration.html', libelle: 'Administration' },
-  { page: 'cloture', href: 'cloture.html', libelle: 'Clôture de l’année' },
+  { page: 'tranche2', href: 'tranche2.html', libelle: 'Tranche 2' },
+  { page: 'cloture', href: 'cloture.html', libelle: 'Nouvelle année' },
   { page: 'mot-de-passe', href: 'mot-de-passe.html', libelle: 'Mot de passe' },
 ];
 

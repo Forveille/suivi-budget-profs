@@ -111,7 +111,7 @@ describe('route de synthèse', () => {
     assert.equal(lignes[0].actif, false);
     assert.equal(lignes[0].depense, 700);
     assert.equal(lignes[0].restant, -700);
-    assert.deepEqual(totaux, { dotation: 0, depense: 700, restant: -700 });
+    assert.deepEqual(totaux, { tranche1: 0, tranche2: 0, dotation: 0, depense: 700, restant: -700 });
   });
 
   it('GET /api/synthese inclut un professeur désactivé qui porte une dotation sur l’année', async () => {
@@ -155,7 +155,7 @@ describe('route de synthèse', () => {
     await depenser(durand, '2026', '2026-10-01', 12000);
     await depenser(martin, '2026', '2026-10-02', 35000);
     const { lignes, totaux } = (await synthese()).json();
-    assert.deepEqual(totaux, { dotation: 81000, depense: 47000, restant: 34000 });
+    assert.deepEqual(totaux, { tranche1: 81000, tranche2: 0, dotation: 81000, depense: 47000, restant: 34000 });
     assert.equal(totaux.dotation, lignes.reduce((somme, ligne) => somme + ligne.dotation, 0));
     assert.equal(totaux.depense, lignes.reduce((somme, ligne) => somme + ligne.depense, 0));
     assert.equal(totaux.restant, totaux.dotation - totaux.depense);
@@ -175,7 +175,7 @@ describe('route de synthèse', () => {
     await creerProfesseur('Durand');
     const reponse = await synthese('');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { annee: null, repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: null, repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese?annee=toto rend 400 avec details', async () => {
@@ -196,7 +196,7 @@ describe('route de synthèse', () => {
     await doter(parti, '2026', 50000);
     const reponse = await synthese('?annee=2031');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { annee: '2031', repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: '2031', repartition: { complete: false, montantAlloue: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, tranche2Repartie: false }, lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese sur une année sans donnée garde les professeurs actifs à zéro', async () => {
@@ -208,7 +208,7 @@ describe('route de synthèse', () => {
       { ...lignes[0], professeurId: undefined },
       { professeurId: undefined, nom: 'Durand', prenom: 'Anne', actif: true, tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0, depenses: [] },
     );
-    assert.deepEqual(totaux, { dotation: 0, depense: 0, restant: 0 });
+    assert.deepEqual(totaux, { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 });
   });
 
   it('GET /api/synthese porte les deux tranches et le détail du calcul de l’année', async () => {
@@ -220,6 +220,6 @@ describe('route de synthèse', () => {
     const corps = (await synthese('?annee=2027')).json();
     assert.deepEqual(corps.repartition, { complete: true, montantAlloue: 735000, administratif: 175000, aPartager: 560000, enveloppe1: 420000, enveloppe2: 140000, tranche2Repartie: true });
     assert.deepEqual(corps.lignes.map((l) => [l.tranche1, l.tranche2, l.dotation]), [[300000, 22361, 322361], [120000, 117639, 237639]]);
-    assert.equal(corps.totaux.dotation, 560000);
+    assert.deepEqual([corps.totaux.tranche1, corps.totaux.tranche2, corps.totaux.dotation], [420000, 140000, 560000]);
   });
 });
