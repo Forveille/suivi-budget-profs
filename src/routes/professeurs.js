@@ -51,6 +51,20 @@ const vueProfesseur = (professeur, compte) => ({
  * contrôle d'accès est fait par le hook d'autorisation).
  */
 export async function routesProfesseurs(api, { obtenirDepots }) {
+  /**
+   * Un professeur qui part ne reçoit pas de tranche 2 : son effectif de septembre est vidé sur
+   * l'année courante seulement (journalisé), et l'enveloppe se repartage entre les autres.
+   * Sa tranche 1 et ses années passées ne bougent pas.
+   */
+  async function retirerTranche2(professeurId) {
+    const { dotations, parametres } = obtenirDepots();
+    const anneeCourante = (await parametres.lire())?.anneeCourante;
+    if (!anneeCourante) return;
+    const dotation = await dotations.parProfesseurEtAnnee(professeurId, anneeCourante);
+    if ((dotation?.elevesTranche2 ?? null) === null) return;
+    await dotations.modifier(professeurId, anneeCourante, { elevesTranche2: null }, 'désactivation');
+  }
+
   async function professeurExistant(id) {
     const professeur = await obtenirDepots().professeurs.parId(id);
     if (!professeur) throw erreurIntrouvable(MESSAGE_PROFESSEUR_INCONNU);
@@ -83,6 +97,7 @@ export async function routesProfesseurs(api, { obtenirDepots }) {
       champs.actif = corps.actif;
     }
     const modifie = Object.keys(champs).length > 0 ? await professeurs.modifier(professeur._id, champs) : professeur;
+    if (champs.actif === false && professeur.actif !== false) await retirerTranche2(professeur._id);
     let compte = await comptes.parProfesseurId(professeur._id);
     if (compte && champs.actif !== undefined) {
       compte = await comptes.modifier(compte._id, { actif: champs.actif });

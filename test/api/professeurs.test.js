@@ -198,6 +198,51 @@ describe('routes professeurs et comptes', () => {
     assert.ok(await connexion(app, identifiant), 'même mot de passe après réactivation');
   });
 
+  describe('désactivation et tranche 2', () => {
+    const REFERENCE = [['A', 25, 23], ['B', 25, 27], ['C', 25, 29], ['D', 25, 25], ['E', 40, 40]];
+    let profs;
+
+    beforeEach(async () => {
+      profs = [];
+      for (const [nom] of REFERENCE) profs.push(await creerProfesseur({ nom, prenom: 'Prof' }));
+      await appeler('PUT', '/api/annees/2027', { elevesEcole: 140 });
+      for (const [rang, [, t1, t2]] of REFERENCE.entries()) {
+        await appeler('PUT', `/api/dotations/${profs[rang]._id}?annee=2027`, { elevesTranche1: t1, elevesTranche2: t2 });
+        await appeler('PUT', `/api/dotations/${profs[rang]._id}?annee=2026`, { elevesTranche1: t1, elevesTranche2: t2 });
+      }
+      await appeler('PUT', '/api/parametres', { anneeCourante: '2027' });
+    });
+
+    it('désactiver un professeur repartage sa tranche 2 entre les autres, sans toucher sa tranche 1 ni ses années passées', async () => {
+      const e = profs[4];
+      assert.equal((await appeler('PUT', `/api/professeurs/${e._id}`, { actif: false })).statusCode, 200);
+      const vue = (await appeler('GET', '/api/annees/2027')).json();
+      const ligneE = vue.lignes.find((l) => l.professeurId === e._id);
+      assert.equal(ligneE.part2, 0);
+      assert.equal(ligneE.part1, 120000);
+      assert.equal(vue.lignes.filter((l) => l.professeurId !== e._id).reduce((s, l) => s + l.part2, 0), 140000);
+      const dotation2027 = await db.collection('dotations').findOne({ professeurId: e._id, annee: '2027' });
+      assert.equal(dotation2027.elevesTranche2, null);
+      assert.deepEqual(dotation2027.modifications.map((m) => [m.champ, m.ancienneValeur, m.nouvelleValeur, m.motif]), [['elevesTranche2', 40, null, 'désactivation']]);
+      assert.equal((await db.collection('dotations').findOne({ professeurId: e._id, annee: '2026' })).elevesTranche2, 40);
+    });
+
+    it('réactiver un professeur ne lui rend pas sa tranche 2', async () => {
+      await appeler('PUT', `/api/professeurs/${profs[4]._id}`, { actif: false });
+      await appeler('PUT', `/api/professeurs/${profs[4]._id}`, { actif: true });
+      assert.equal((await db.collection('dotations').findOne({ professeurId: profs[4]._id, annee: '2027' })).elevesTranche2, null);
+    });
+  });
+
+  it('désactiver un professeur sans dotation courante, ou sans année courante, réussit', async () => {
+    const sansDotation = await creerProfesseur();
+    await appeler('PUT', '/api/parametres', { anneeCourante: '2027' });
+    assert.equal((await appeler('PUT', `/api/professeurs/${sansDotation._id}`, { actif: false })).statusCode, 200);
+    await db.collection('parametres').deleteMany({});
+    const autre = await creerProfesseur({ nom: 'Autre', prenom: 'Luc' });
+    assert.equal((await appeler('PUT', `/api/professeurs/${autre._id}`, { actif: false })).statusCode, 200);
+  });
+
   it('un professeur connecté ne peut appeler aucune de ces routes', async () => {
     const { professeur, identifiant } = await creerProfesseurAvecCompte(db);
     const cookieProf = await connexion(app, identifiant);
