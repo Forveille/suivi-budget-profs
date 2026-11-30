@@ -10,7 +10,8 @@
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "start": "node src/serveur.js",
     "sauvegarde": "node scripts/sauvegarde.js",
-    "restitution": "node scripts/restitution.js"
+    "restitution": "node scripts/restitution.js",
+    "passage-annee-civile": "node scripts/passage-annee-civile.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

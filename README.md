@@ -1,8 +1,9 @@
 # Compte scolaire et extra-scolaire de l'école JMB
 
-Cet outil sert à suivre, année par année, l'enveloppe de chaque professeur.
-Le gestionnaire enregistre les factures de chaque professeur, avec leur justificatif (fichier), contre une dotation annuelle ;
-il clôture l'année en choisissant, professeur par professeur, ce qui est reporté sur l'année suivante.
+Cet outil sert à suivre, année civile par année civile (janvier à décembre), l'enveloppe de chaque professeur.
+La dotation de chacun est calculée à partir des effectifs et versée en deux tranches (janvier et septembre).
+Le gestionnaire enregistre les factures de chaque professeur, avec leur justificatif (fichier), contre cette enveloppe annuelle ;
+en décembre, il crée l'année suivante en choisissant, professeur par professeur, ce qui est reporté.
 Chaque professeur peut se connecter pour consulter son propre solde, en lecture seule.
 
 > **Cette version n'est pas prête pour le réseau.** Elle ne fonctionne que sur la machine où elle tourne.
@@ -55,13 +56,60 @@ Vous arrivez ensuite sur la page **Administration**.
 
 Dans **Administration** :
 
-1. Ajoutez le professeur (**Ajouter le professeur**), puis saisissez sa dotation pour l’année dans la section **Dotations**.
+1. Ajoutez le professeur (**Ajouter le professeur**), puis saisissez ses élèves dans la section **Année et dotations** (voir ci-dessous).
 2. Sur sa ligne, cliquez sur **Créer un compte** (l'identifiant proposé peut être modifié).
 3. Une fenêtre affiche l'**identifiant** et le **mot de passe initial**. **Ce mot de passe n'est affiché qu'une seule fois** :
    il n'est stocké nulle part en clair. Notez-le et remettez-le au professeur avant de fermer la fenêtre.
 4. À sa première connexion, le professeur est obligé de choisir son propre mot de passe.
 
 Si le mot de passe est perdu : bouton **Réinitialiser le mot de passe** sur la ligne du professeur, qui en affiche un nouveau (une seule fois, lui aussi).
+
+## Comment la dotation est calculée
+
+Un exemple, pour une école de 140 élèves :
+
+| Étape | Calcul | Montant |
+|---|---|---|
+| Montant alloué | 140 × 52,50 € | 7 350,00 € |
+| Administratif (papier, photocopieuse, bureautique, fichiers élèves) | 140 × 12,50 € | 1 750,00 € |
+| À partager | 7 350 − 1 750 | 5 600,00 € |
+| Tranche 1 (janvier à juillet) | 75 % | 4 200,00 € |
+| Tranche 2 (septembre à décembre) | 25 % | 1 400,00 € |
+
+- Chaque tranche est partagée entre les professeurs **au prorata de leurs élèves** : effectifs de janvier pour la tranche 1, effectifs de septembre pour la tranche 2.
+  Le partage est exact au centime : la somme des parts est toujours égale à l'enveloppe (les centimes restants vont aux plus forts restes).
+- Le **montant alloué** est calculé, mais modifiable : l'administratif reste élèves × 12,50 €, c'est la somme à partager qui change. Videz le champ pour revenir au calcul.
+- **Aucun montant de professeur ne se saisit** : tout découle des effectifs. Les deux tranches forment une seule enveloppe annuelle, dont on retire les factures de l'année.
+- Toute modification d'une valeur déjà saisie (élèves, montant alloué, report) demande un motif, conservé dans l'historique.
+
+## Le déroulé d'une année
+
+1. **Décembre — créer l'année suivante** : menu **Nouvelle année**. Saisissez le nombre d'élèves de l'école, éventuellement le montant alloué,
+   puis, pour chaque professeur actif, ses élèves de janvier et le report (ou non) de son restant. L'aperçu du partage s'affiche en direct.
+   La validation crée l'année et en fait l'année courante.
+2. **Toute l'année** : saisissez les factures (**Saisir une dépense**).
+3. **Septembre — la tranche 2** : ajoutez ou désactivez d'abord les professeurs qui arrivent ou partent, puis ouvrez le menu **Tranche 2**.
+   Les effectifs y sont préremplis avec ceux de janvier ; corrigez-les si besoin, vérifiez l'aperçu, puis **Valider la tranche 2**.
+   Tant que cette validation n'est pas faite, les professeurs voient « Tranche 2 : en septembre ».
+4. **Arrivées et départs** : un professeur arrivé en septembre n'a que la tranche 2. **Désactiver** un professeur lui retire sa tranche 2
+   de l'année courante (sa tranche 1 et ses années passées ne bougent pas) : elle est repartagée entre les autres, et la fenêtre de confirmation l'annonce.
+   Le réactiver ne lui rend pas sa tranche 2 : ressaisissez son effectif dans **Administration**.
+5. **Corrections** : dans **Administration**, section **Année et dotations**, tout se corrige à tout moment (élèves de l'école, montant alloué, effectifs, report),
+   sur l'année courante comme sur une année passée. Tous les montants se recalculent.
+
+## Passer à l'année civile (une seule fois)
+
+La première version comptait en années scolaires (`2026-2027`). La base ne contenait que des essais : ils ne sont pas convertis.
+Après une sauvegarde, une commande efface les dotations et les dépenses d'essai, garde les professeurs et leurs comptes,
+met les justificatifs de côté (dans un dossier voisin `documents-remplaces-…`, jamais détruits) et fait de 2026 l'année courante :
+
+```bash
+npm run sauvegarde
+npm run passage-annee-civile -- 2026
+```
+
+Elle demande confirmation (tapez `oui`). Ensuite, dans **Administration**, saisissez le nombre d'élèves de l'école 2026 et les effectifs de chaque professeur ;
+en décembre, créez 2027 avec **Nouvelle année**.
 
 ## Si le gestionnaire a perdu son mot de passe
 
@@ -103,7 +151,7 @@ Sauvegardez de préférence quand personne n'est en train de saisir une dépense
 
 **Une sauvegarde rangée sur la même machine disparaît avec elle** (disque mort, vol, effacement).
 Copiez régulièrement le dossier daté ailleurs : clé USB, OneDrive.
-Pensez à sauvegarder avant de clôturer une année.
+Pensez à sauvegarder avant de créer une nouvelle année.
 
 ## Restituer une sauvegarde
 
@@ -176,4 +224,5 @@ Avant de la proposer aux professeurs, il reste à faire :
 | `npm start` | démarre l'application sur <http://localhost:3000> |
 | `npm run sauvegarde` | écrit une sauvegarde datée (base + documents) |
 | `npm run restitution <dossier>` | restaure une sauvegarde, après confirmation |
+| `npm run passage-annee-civile -- 2026` | une seule fois : efface les essais et passe à l'année civile, après confirmation |
 | `npm test` | lance les tests |
