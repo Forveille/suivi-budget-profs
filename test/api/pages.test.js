@@ -86,7 +86,7 @@ describe('pages du front', () => {
   it('l’administration a trois sections h2 sous son h1 unique ; ni elle ni l’amorçage n’ont de <form> natif', () => {
     const source = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
     const titres = [...source.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    assert.deepEqual(titres, ['Professeurs et comptes', 'Dotations', 'Nouvelle année scolaire']);
+    assert.deepEqual(titres, ['Professeurs et comptes', 'Dotations', 'Nouvelle année']);
     for (const page of ['amorcage', 'administration', 'saisie']) {
       assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8'), /<form[\s>]/i, `${page}.html : mg-form, jamais <form>`);
     }
@@ -264,13 +264,12 @@ describe('montants du front (public/js/commun.js)', async () => {
 });
 
 describe('décisions des écrans d’amorçage et d’administration (public/js/calculs.js)', async () => {
-  const { anneeScolaireDu, versCentimes, montantChange } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const { anneeDu, versCentimes, montantChange } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
 
-  it('l’année scolaire bascule au 1er août', () => {
-    assert.equal(anneeScolaireDu(new Date(2026, 6, 31)), '2025-2026', '31 juillet : encore l’année qui se termine');
-    assert.equal(anneeScolaireDu(new Date(2026, 7, 1)), '2026-2027', '1er août : nouvelle année');
-    assert.equal(anneeScolaireDu(new Date(2026, 0, 15)), '2025-2026');
-    assert.equal(anneeScolaireDu(new Date(2026, 11, 31)), '2026-2027');
+  it('l’année est l’année civile de la date', () => {
+    assert.equal(anneeDu(new Date(2026, 0, 1)), '2026');
+    assert.equal(anneeDu(new Date(2026, 6, 31)), '2026');
+    assert.equal(anneeDu(new Date(2026, 11, 31)), '2026');
   });
 
   it('versCentimes admet zéro, convertit les montants et rend null pour une saisie vide', () => {
@@ -446,20 +445,20 @@ describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensem
 
 describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', async () => {
   const { champsModifies, horsAnneeCourante, reportPeutChanger } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
-  const depense = { professeurId: 'p1', anneeScolaire: '2026-2027', date: '2026-09-04', libelle: 'Ramette', montant: 1250 };
+  const depense = { professeurId: 'p1', annee: '2026', date: '2026-09-04', libelle: 'Ramette', montant: 1250 };
 
   it('horsAnneeCourante : vrai dès que l’année affichée n’est pas la courante, faux si on ne connaît pas la courante', () => {
-    assert.equal(horsAnneeCourante('2025-2026', '2026-2027'), true);
-    assert.equal(horsAnneeCourante('2026-2027', '2026-2027'), false);
-    assert.equal(horsAnneeCourante('2025-2026', null), false);
-    assert.equal(horsAnneeCourante('2025-2026', undefined), false);
+    assert.equal(horsAnneeCourante('2025', '2026'), true);
+    assert.equal(horsAnneeCourante('2026', '2026'), false);
+    assert.equal(horsAnneeCourante('2025', null), false);
+    assert.equal(horsAnneeCourante('2025', undefined), false);
   });
 
   it('reportPeutChanger : l’année d’origine OU l’année cible hors courante suffit', () => {
-    assert.equal(reportPeutChanger('2026-2027', '2026-2027', '2026-2027'), false);
-    assert.equal(reportPeutChanger('2026-2027', '2025-2026', '2025-2026'), true);
-    assert.equal(reportPeutChanger('2026-2027', '2026-2027', '2025-2026'), true, 'on déplace une dépense vers le passé');
-    assert.equal(reportPeutChanger('2026-2027', '2025-2026', '2026-2027'), true, 'on la rapatrie depuis le passé');
+    assert.equal(reportPeutChanger('2026', '2026', '2026'), false);
+    assert.equal(reportPeutChanger('2026', '2025', '2025'), true);
+    assert.equal(reportPeutChanger('2026', '2026', '2025'), true, 'on déplace une dépense vers le passé');
+    assert.equal(reportPeutChanger('2026', '2025', '2026'), true, 'on la rapatrie depuis le passé');
   });
 
   it('champsModifies : rien si rien ne change, et un montant écrit autrement n’est pas un changement', () => {
@@ -470,9 +469,9 @@ describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', 
 
   it('champsModifies : ne rend que les champs réellement modifiés, le montant en centimes', () => {
     assert.deepEqual(champsModifies(depense, { ...depense, montant: '15' }), { montant: 1500 });
-    assert.deepEqual(champsModifies(depense, { ...depense, montant: '12,50', anneeScolaire: '2025-2026' }), { anneeScolaire: '2025-2026' });
+    assert.deepEqual(champsModifies(depense, { ...depense, montant: '12,50', annee: '2025' }), { annee: '2025' });
     assert.deepEqual(
-      champsModifies(depense, { professeurId: 'p2', anneeScolaire: '2026-2027', date: '2026-10-01', libelle: 'Cahiers', montant: '12,50' }),
+      champsModifies(depense, { professeurId: 'p2', annee: '2026', date: '2026-10-01', libelle: 'Cahiers', montant: '12,50' }),
       { professeurId: 'p2', date: '2026-10-01', libelle: 'Cahiers' },
     );
   });
@@ -688,11 +687,11 @@ describe('décisions de l’écran « Mon espace » (public/js/calculs.js)', asy
   });
 
   it('anneesProposees : rien sans année ; sinon les années du professeur, plus celle affichée si elle manque, triées', () => {
-    assert.deepEqual(anneesProposees([], '2026-2027'), [], 'professeur sans dotation ni dépense : pas de sélecteur');
-    assert.deepEqual(anneesProposees(['2025-2026', '2026-2027'], '2026-2027'), ['2025-2026', '2026-2027']);
-    assert.deepEqual(anneesProposees(['2025-2026'], '2026-2027'), ['2025-2026', '2026-2027'], 'l’année courante, vide, reste sélectionnable');
-    assert.deepEqual(anneesProposees(['2026-2027', '2024-2025'], '2026-2027'), ['2024-2025', '2026-2027']);
-    assert.deepEqual(anneesProposees(['2025-2026'], null), ['2025-2026']);
+    assert.deepEqual(anneesProposees([], '2026'), [], 'professeur sans dotation ni dépense : pas de sélecteur');
+    assert.deepEqual(anneesProposees(['2025', '2026'], '2026'), ['2025', '2026']);
+    assert.deepEqual(anneesProposees(['2025'], '2026'), ['2025', '2026'], 'l’année courante, vide, reste sélectionnable');
+    assert.deepEqual(anneesProposees(['2026', '2024'], '2026'), ['2024', '2026']);
+    assert.deepEqual(anneesProposees(['2025'], null), ['2025']);
   });
 
   it('restantEnAlerte : seulement un restant strictement négatif', () => {

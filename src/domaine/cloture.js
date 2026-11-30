@@ -13,7 +13,7 @@ export function preparerCloture({ anneeSource, professeurs, dotationsParProfesse
     .map(({ _id, nom, prenom }) => {
       const dotations = dotationsParProfesseur[_id] ?? [];
       const depenses = depensesParProfesseur[_id] ?? [];
-      const dotationSource = dotations.find((dotation) => dotation.anneeScolaire === anneeSource);
+      const dotationSource = dotations.find((dotation) => dotation.annee === anneeSource);
       return {
         professeurId: _id,
         nom,
@@ -51,7 +51,7 @@ export function construireDotations({ anneeCible, choix, dotationsExistantes, ma
 
   return choix.map(({ professeurId, montantInitial, reportActif }) => ({
     professeurId,
-    anneeScolaire: anneeCible,
+    annee: anneeCible,
     montantInitial,
     reportActif,
     modifications: [],

@@ -29,31 +29,31 @@ describe('route de synthèse', () => {
   });
   after(apresTout);
 
-  const synthese = (requete = '?annee=2026-2027') => app.inject({ method: 'GET', url: `/api/synthese${requete}`, headers: { cookie } });
+  const synthese = (requete = '?annee=2026') => app.inject({ method: 'GET', url: `/api/synthese${requete}`, headers: { cookie } });
   const creerProfesseur = async (nom, prenom = 'Anne', actif = true) => {
     const professeur = await professeurs.creer({ nom, prenom });
     return actif ? professeur : professeurs.modifier(professeur._id, { actif: false });
   };
-  const doter = (professeur, anneeScolaire, montantInitial, reportActif = false) =>
-    dotations.enregistrer({ professeurId: professeur._id, anneeScolaire, montantInitial, reportActif });
-  const depenser = (professeur, anneeScolaire, date, montant, libelle = `Achat du ${date}`, document = null) =>
-    depenses.creer({ professeurId: professeur._id, anneeScolaire, date, libelle, montant, document });
+  const doter = (professeur, annee, montantInitial, reportActif = false) =>
+    dotations.enregistrer({ professeurId: professeur._id, annee, montantInitial, reportActif });
+  const depenser = (professeur, annee, date, montant, libelle = `Achat du ${date}`, document = null) =>
+    depenses.creer({ professeurId: professeur._id, annee, date, libelle, montant, document });
 
   it('GET /api/synthese rend une ligne par professeur avec son détail de dépenses', async () => {
     const durand = await creerProfesseur('Durand');
     const martin = await creerProfesseur('Martin', 'Paul');
-    await doter(durand, '2026-2027', 50000);
-    await doter(martin, '2026-2027', 30000);
-    await depenser(durand, '2026-2027', '2026-10-02', 1250, 'Cahiers');
-    await depenser(durand, '2026-2027', '2026-09-14', 5000, 'Manuels', {
-      nomOrigine: 'facture.pdf', cheminRelatif: '2026-2027/secret-facture.pdf', taille: 10, typeMime: 'application/pdf',
+    await doter(durand, '2026', 50000);
+    await doter(martin, '2026', 30000);
+    await depenser(durand, '2026', '2026-10-02', 1250, 'Cahiers');
+    await depenser(durand, '2026', '2026-09-14', 5000, 'Manuels', {
+      nomOrigine: 'facture.pdf', cheminRelatif: '2026/secret-facture.pdf', taille: 10, typeMime: 'application/pdf',
     });
-    await depenser(durand, '2025-2026', '2025-10-01', 999, 'Autre année');
+    await depenser(durand, '2025', '2025-10-01', 999, 'Autre année');
 
     const reponse = await synthese();
     assert.equal(reponse.statusCode, 200);
     const corps = reponse.json();
-    assert.equal(corps.anneeScolaire, '2026-2027');
+    assert.equal(corps.annee, '2026');
     assert.deepEqual(corps.lignes.map((ligne) => ligne.nom), ['Durand', 'Martin']);
 
     const [ligneDurand, ligneMartin] = corps.lignes;
@@ -79,9 +79,9 @@ describe('route de synthèse', () => {
 
   it('GET /api/synthese rend des montants cohérents : les dépenses listées somment la ligne', async () => {
     const durand = await creerProfesseur('Durand');
-    await doter(durand, '2026-2027', 100000);
+    await doter(durand, '2026', 100000);
     for (const [date, montant] of [['2026-09-01', 1999], ['2026-09-02', 1], ['2026-11-20', 33333]]) {
-      await depenser(durand, '2026-2027', date, montant);
+      await depenser(durand, '2026', date, montant);
     }
     const [ligne] = (await synthese()).json().lignes;
     assert.equal(ligne.depenses.length, 3);
@@ -93,7 +93,7 @@ describe('route de synthèse', () => {
 
   it('GET /api/synthese inclut un professeur désactivé qui porte des dépenses sur l’année', async () => {
     const parti = await creerProfesseur('Parti', 'Luc', false);
-    await depenser(parti, '2026-2027', '2026-09-20', 700);
+    await depenser(parti, '2026', '2026-09-20', 700);
     const { lignes, totaux } = (await synthese()).json();
     assert.equal(lignes.length, 1);
     assert.equal(lignes[0].nom, 'Parti');
@@ -105,15 +105,15 @@ describe('route de synthèse', () => {
 
   it('GET /api/synthese inclut un professeur désactivé qui porte une dotation sur l’année', async () => {
     const parti = await creerProfesseur('Parti', 'Luc', false);
-    await doter(parti, '2026-2027', 8000);
+    await doter(parti, '2026', 8000);
     const { lignes } = (await synthese()).json();
     assert.deepEqual(lignes.map((ligne) => [ligne.nom, ligne.actif, ligne.restant]), [['Parti', false, 8000]]);
   });
 
   it('GET /api/synthese exclut un professeur désactivé sans dotation ni dépense sur l’année', async () => {
     const parti = await creerProfesseur('Parti', 'Luc', false);
-    await doter(parti, '2025-2026', 8000);
-    await depenser(parti, '2025-2026', '2025-10-01', 100);
+    await doter(parti, '2025', 8000);
+    await depenser(parti, '2025', '2025-10-01', 100);
     const actif = await creerProfesseur('Actif');
     const { lignes } = (await synthese()).json();
     assert.deepEqual(lignes.map((ligne) => ligne.professeurId), [actif._id]);
@@ -121,10 +121,10 @@ describe('route de synthèse', () => {
 
   it('GET /api/synthese fait apparaître le report dans la dotation', async () => {
     const durand = await creerProfesseur('Durand');
-    await doter(durand, '2025-2026', 40000);
-    await depenser(durand, '2025-2026', '2025-10-01', 15000);
-    await doter(durand, '2026-2027', 20000, true);
-    await depenser(durand, '2026-2027', '2026-10-01', 5000);
+    await doter(durand, '2025', 40000);
+    await depenser(durand, '2025', '2025-10-01', 15000);
+    await doter(durand, '2026', 20000, true);
+    await depenser(durand, '2026', '2026-10-01', 5000);
     const [ligne] = (await synthese()).json().lignes;
     assert.equal(ligne.montantInitial, 20000);
     assert.equal(ligne.report, 25000);
@@ -138,11 +138,11 @@ describe('route de synthèse', () => {
     const durand = await creerProfesseur('Durand');
     const martin = await creerProfesseur('Martin');
     const parti = await creerProfesseur('Parti', 'Luc', false);
-    await doter(durand, '2026-2027', 50000);
-    await doter(martin, '2026-2027', 30000);
-    await doter(parti, '2026-2027', 1000);
-    await depenser(durand, '2026-2027', '2026-10-01', 12000);
-    await depenser(martin, '2026-2027', '2026-10-02', 35000);
+    await doter(durand, '2026', 50000);
+    await doter(martin, '2026', 30000);
+    await doter(parti, '2026', 1000);
+    await depenser(durand, '2026', '2026-10-01', 12000);
+    await depenser(martin, '2026', '2026-10-02', 35000);
     const { lignes, totaux } = (await synthese()).json();
     assert.deepEqual(totaux, { dotation: 81000, depense: 47000, restant: 34000 });
     assert.equal(totaux.dotation, lignes.reduce((somme, ligne) => somme + ligne.dotation, 0));
@@ -151,12 +151,12 @@ describe('route de synthèse', () => {
   });
 
   it('GET /api/synthese sans annee utilise l’année courante', async () => {
-    await creerDepotParametres(db).ecrire({ anneeScolaireCourante: '2026-2027' });
+    await creerDepotParametres(db).ecrire({ anneeCourante: '2026' });
     const durand = await creerProfesseur('Durand');
-    await doter(durand, '2026-2027', 50000);
-    await doter(durand, '2025-2026', 1);
+    await doter(durand, '2026', 50000);
+    await doter(durand, '2025', 1);
     const corps = (await synthese('')).json();
-    assert.equal(corps.anneeScolaire, '2026-2027');
+    assert.equal(corps.annee, '2026');
     assert.equal(corps.lignes[0].montantInitial, 50000);
   });
 
@@ -164,7 +164,7 @@ describe('route de synthèse', () => {
     await creerProfesseur('Durand');
     const reponse = await synthese('');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { anneeScolaire: null, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: null, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese?annee=toto rend 400 avec details', async () => {
@@ -175,23 +175,23 @@ describe('route de synthèse', () => {
   });
 
   it('GET /api/synthese?annee répété rend 400 avec details', async () => {
-    const reponse = await synthese('?annee=2026-2027&annee=2026-2027');
+    const reponse = await synthese('?annee=2026&annee=2026');
     assert.equal(reponse.statusCode, 400);
     assert.equal(reponse.json().details.champ, 'annee');
   });
 
   it('GET /api/synthese sur une année inconnue rend des lignes vides et des totaux nuls', async () => {
     const parti = await creerProfesseur('Parti', 'Luc', false);
-    await doter(parti, '2026-2027', 50000);
-    const reponse = await synthese('?annee=2031-2032');
+    await doter(parti, '2026', 50000);
+    const reponse = await synthese('?annee=2031');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { anneeScolaire: '2031-2032', lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
+    assert.deepEqual(reponse.json(), { annee: '2031', lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } });
   });
 
   it('GET /api/synthese sur une année sans donnée garde les professeurs actifs à zéro', async () => {
     const durand = await creerProfesseur('Durand');
-    await doter(durand, '2026-2027', 50000);
-    const { lignes, totaux } = (await synthese('?annee=2031-2032')).json();
+    await doter(durand, '2026', 50000);
+    const { lignes, totaux } = (await synthese('?annee=2031')).json();
     assert.equal(lignes.length, 1);
     assert.deepEqual(
       { ...lignes[0], professeurId: undefined },

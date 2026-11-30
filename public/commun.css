@@ -6,6 +6,11 @@ body {
   color: var(--mg-b-color-dark);
 }
 
+.logo-entete {
+  height: var(--mg-b-size-40);
+  width: auto;
+}
+
 .identite {
   display: flex;
   align-items: center;

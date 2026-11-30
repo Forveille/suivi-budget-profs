@@ -135,11 +135,11 @@ function dessiner() {
     zoneSynthese.replaceChildren();
     return;
   }
-  if (horsAnneeCourante(synthese.anneeScolaire, anneeCourante)) {
+  if (horsAnneeCourante(synthese.annee, anneeCourante)) {
     par('bandeau-annee').append(creer(
       'mg-message',
       { variant: 'warning' },
-      `Vous consultez l’année ${synthese.anneeScolaire}, qui n’est pas l’année courante (${anneeCourante}) : toute correction porte sur le passé.`,
+      `Vous consultez l’année ${synthese.annee}, qui n’est pas l’année courante (${anneeCourante}) : toute correction porte sur le passé.`,
     ));
   }
   const { lignes, totaux } = synthese;
@@ -155,7 +155,7 @@ function dessiner() {
     celluleRestant(totaux.restant),
   );
   zoneSynthese.replaceChildren(construireTable(
-    `Dotations, dépenses et restants de l’année ${synthese.anneeScolaire}`,
+    `Dotations, dépenses et restants de l’année ${synthese.annee}`,
     ['Professeur', 'Dotation', 'Dépensé', 'Restant'],
     lignes.flatMap(lignesProfesseur),
     pied,
@@ -201,10 +201,10 @@ async function terminerEcriture(succes, anneesTouchees) {
 // ---------------------------------------------------------------- Modifier
 
 function demanderModification(ligne, depense) {
-  cible = { ligne, depense, anneeScolaire: synthese.anneeScolaire };
+  cible = { ligne, depense, annee: synthese.annee };
   par('modification-pour').textContent = `Dépense « ${depense.libelle} » de ${nomComplet(ligne)}, ${euros(depense.montant)}.`;
   par('messages-modification').replaceChildren();
-  selecteurModifAnnee.value = synthese.anneeScolaire;
+  selecteurModifAnnee.value = synthese.annee;
   selecteurModifProfesseur.value = ligne.professeurId;
   champDate.value = depense.date;
   champLibelle.value = depense.libelle;
@@ -218,16 +218,16 @@ par('annuler-modification').addEventListener('click', () => fermer(modalModifica
 formulaire.addEventListener('form-submit', async () => {
   if (!cible || !formulaire.valid) return;
   const prise = cible;
-  const { ligne, depense, anneeScolaire } = prise;
+  const { ligne, depense, annee } = prise;
   const zone = par('messages-modification');
   const fichier = champJustificatif.value?.[0] ?? champJustificatif.value;
   let modifications;
   try {
     modifications = champsModifies(
-      { professeurId: ligne.professeurId, anneeScolaire, date: depense.date, libelle: depense.libelle, montant: depense.montant },
+      { professeurId: ligne.professeurId, annee, date: depense.date, libelle: depense.libelle, montant: depense.montant },
       {
         professeurId: selecteurModifProfesseur.value,
-        anneeScolaire: selecteurModifAnnee.value,
+        annee: selecteurModifAnnee.value,
         date: champDate.value,
         libelle: champLibelle.value,
         montant: champMontant.value,
@@ -257,14 +257,14 @@ formulaire.addEventListener('form-submit', async () => {
   fermer(modalModification);
   await terminerEcriture(
     `Dépense « ${modifications.libelle ?? depense.libelle} » modifiée.`,
-    [anneeScolaire, modifications.anneeScolaire ?? anneeScolaire],
+    [annee, modifications.annee ?? annee],
   );
 });
 
 // ---------------------------------------------------------------- Supprimer
 
 function demanderSuppression(ligne, depense) {
-  cible = { ligne, depense, anneeScolaire: synthese.anneeScolaire };
+  cible = { ligne, depense, annee: synthese.annee };
   par('suppression-texte').textContent = `Supprimer la dépense « ${depense.libelle} » de ${euros(depense.montant)} (${nomComplet(ligne)}) ?`;
   par('messages-suppression').replaceChildren();
   ouvrir(modalSuppression);
@@ -275,7 +275,7 @@ par('annuler-suppression').addEventListener('click', () => fermer(modalSuppressi
 par('confirmer-suppression').addEventListener('click', async () => {
   if (!cible) return;
   const prise = cible;
-  const { depense, anneeScolaire } = prise;
+  const { depense, annee } = prise;
   // Une seule requête en vol : un second clic ne trouve plus de cible.
   cible = null;
   try {
@@ -286,7 +286,7 @@ par('confirmer-suppression').addEventListener('click', async () => {
     return;
   }
   fermer(modalSuppression);
-  await terminerEcriture(`Dépense « ${depense.libelle} » (${euros(depense.montant)}) supprimée.`, [anneeScolaire]);
+  await terminerEcriture(`Dépense « ${depense.libelle} » (${euros(depense.montant)}) supprimée.`, [annee]);
 });
 
 // ---------------------------------------------------------------- Démarrage
@@ -297,7 +297,7 @@ try {
   anneeCourante = reponseAnnees.anneeCourante ?? null;
   const itemsAnnees = annees.map((annee) => ({ title: annee, value: annee }));
   // mg-input-select exige ses éléments dès l'insertion : on ne les crée qu'une fois les données connues.
-  selecteurAnnee = creer('mg-input-select', { identifier: 'annee', label: 'Année scolaire', required: '', 'label-on-top': '' });
+  selecteurAnnee = creer('mg-input-select', { identifier: 'annee', label: 'Année', required: '', 'label-on-top': '' });
   selecteurAnnee.items = itemsAnnees;
   const anneeInitiale = anneeCourante ?? annees.at(-1);
   if (anneeInitiale) selecteurAnnee.value = anneeInitiale;
@@ -320,7 +320,7 @@ try {
   par('zone-modif-annee').append(selecteurModifAnnee);
   par('zone-modif-professeur').append(selecteurModifProfesseur);
 
-  if (annees.length === 0) afficherMessage('Aucune année scolaire pour le moment : commencez par l’amorçage ou l’administration.', 'warning');
+  if (annees.length === 0) afficherMessage('Aucune année pour le moment : commencez par l’amorçage ou l’administration.', 'warning');
   else await charger();
 } catch (erreur) {
   effacerMessages();

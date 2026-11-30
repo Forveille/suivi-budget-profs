@@ -7,18 +7,18 @@ import { erreurValidation } from '../erreurs.js';
  */
 export async function routesParametres(api, { obtenirDepots }) {
   const lireVue = async () => ({
-    anneeScolaireCourante: (await obtenirDepots().parametres.lire())?.anneeScolaireCourante ?? null,
+    anneeCourante: (await obtenirDepots().parametres.lire())?.anneeCourante ?? null,
   });
 
   // Base vierge : on rend une année nulle (et non un 404), c'est ce qui déclenche l'amorçage côté interface.
   api.get('/parametres', lireVue);
 
   api.put('/parametres', async (requete) => {
-    const { anneeScolaireCourante } = requete.body !== null && typeof requete.body === 'object' ? requete.body : {};
-    if (!estAnneeValide(anneeScolaireCourante)) {
-      throw erreurValidation('L’année scolaire courante doit avoir la forme « 2026-2027 ».', { champ: 'anneeScolaireCourante' });
+    const { anneeCourante } = requete.body !== null && typeof requete.body === 'object' ? requete.body : {};
+    if (!estAnneeValide(anneeCourante)) {
+      throw erreurValidation('L’année courante doit avoir la forme « 2026 ».', { champ: 'anneeCourante' });
     }
-    await obtenirDepots().parametres.ecrire({ anneeScolaireCourante });
+    await obtenirDepots().parametres.ecrire({ anneeCourante });
     return lireVue();
   });
 }

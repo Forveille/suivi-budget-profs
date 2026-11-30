@@ -14,16 +14,27 @@ export async function connecter({ uri = 'mongodb://127.0.0.1:27018', nomBase = '
   return client.db(nomBase);
 }
 
+/** Index de l'époque de l'année scolaire : sur `anneeScolaire`, absent des documents, ils rejetteraient toute seconde dotation. */
+const INDEX_ANCIENS = { dotations: 'professeurId_1_anneeScolaire_1', depenses: 'anneeScolaire_1_professeurId_1' };
+
+async function supprimerIndexAnciens(db) {
+  for (const [collection, nom] of Object.entries(INDEX_ANCIENS)) {
+    const existants = await db.collection(collection).indexes().catch(() => []);
+    if (existants.some((index) => index.name === nom)) await db.collection(collection).dropIndex(nom);
+  }
+}
+
 /**
  * Crée les index nécessaires. Idempotent.
  * @param {import('mongodb').Db} db
  * @returns {Promise<void>}
  */
 export async function creerIndex(db) {
+  await supprimerIndexAnciens(db);
   await db.collection('comptes').createIndex({ identifiant: 1 }, { unique: true });
   await db.collection('comptes').createIndex({ professeurId: 1 });
-  await db.collection('dotations').createIndex({ professeurId: 1, anneeScolaire: 1 }, { unique: true });
-  await db.collection('depenses').createIndex({ anneeScolaire: 1, professeurId: 1 });
+  await db.collection('dotations').createIndex({ professeurId: 1, annee: 1 }, { unique: true });
+  await db.collection('depenses').createIndex({ annee: 1, professeurId: 1 });
   await db.collection('sessions').createIndex({ expireLe: 1 }, { expireAfterSeconds: 0 });
 }
 

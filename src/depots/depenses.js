@@ -10,7 +10,7 @@ export function creerDepotDepenses(db) {
   return {
     lister({ annee, professeurId } = {}) {
       const filtre = {};
-      if (annee !== undefined) filtre.anneeScolaire = annee;
+      if (annee !== undefined) filtre.annee = annee;
       if (professeurId !== undefined) filtre.professeurId = professeurId;
       return lister(filtre);
     },
@@ -22,7 +22,7 @@ export function creerDepotDepenses(db) {
       if (_id) await collection.deleteOne({ _id });
     },
     async anneesConnues() {
-      return (await collection.distinct('anneeScolaire')).sort();
+      return (await collection.distinct('annee')).sort();
     },
     listerParProfesseur: (professeurId) => lister({ professeurId }),
   };

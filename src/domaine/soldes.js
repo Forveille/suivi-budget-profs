@@ -10,11 +10,11 @@ const PROFONDEUR_MAX = 50;
  */
 export function calculerSoldes(dotations, depenses) {
   const dotationParAnnee = new Map();
-  for (const dotation of dotations) dotationParAnnee.set(dotation.anneeScolaire, dotation);
+  for (const dotation of dotations) dotationParAnnee.set(dotation.annee, dotation);
 
   const depenseParAnnee = new Map();
-  for (const { anneeScolaire, montant } of depenses) {
-    depenseParAnnee.set(anneeScolaire, (depenseParAnnee.get(anneeScolaire) ?? 0) + montant);
+  for (const { annee, montant } of depenses) {
+    depenseParAnnee.set(annee, (depenseParAnnee.get(annee) ?? 0) + montant);
   }
 
   const soldes = new Map();
@@ -33,7 +33,7 @@ export function calculerSoldes(dotations, depenses) {
     }
 
     const dotation = montantInitial + report;
-    const solde = { anneeScolaire: annee, montantInitial, report, dotation, depense, restant: dotation - depense };
+    const solde = { annee: annee, montantInitial, report, dotation, depense, restant: dotation - depense };
     soldes.set(annee, solde);
     return solde;
   }

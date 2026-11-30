@@ -192,8 +192,8 @@ async function cloturer() {
   par('zone-cloture').replaceChildren();
   const succes = creer('mg-message', { variant: 'success' });
   succes.append(
-    `Année ${reponse.anneeScolaireCourante} créée : ${pluriel(reponse.dotationsCreees, 'dotation')} enregistrée${reponse.dotationsCreees > 1 ? 's' : ''}. `,
-    creer('a', { href: 'vue-ensemble.html' }, `Voir la vue d’ensemble de l’année ${reponse.anneeScolaireCourante}`),
+    `Année ${reponse.anneeCourante} créée : ${pluriel(reponse.dotationsCreees, 'dotation')} enregistrée${reponse.dotationsCreees > 1 ? 's' : ''}. `,
+    creer('a', { href: 'vue-ensemble.html' }, `Voir la vue d’ensemble de l’année ${reponse.anneeCourante}`),
   );
   effacerMessages();
   par('messages').append(succes);

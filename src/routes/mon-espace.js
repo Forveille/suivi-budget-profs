@@ -11,7 +11,7 @@ const MESSAGE_JUSTIFICATIF_INTROUVABLE = 'Ce justificatif n’existe pas.';
  * Vue d'une dépense pour son propriétaire : ni le chemin disque du justificatif,
  * ni l'identifiant du professeur, qui n'apprendraient rien à qui a le droit de lire.
  * Cette vue est volontairement dupliquée, comme celle de `synthese.js` (sans `professeurId`)
- * et celle de `depenses.js` (la seule à exposer `professeurId` et `anneeScolaire`) : trois
+ * et celle de `depenses.js` (la seule à exposer `professeurId` et `annee`) : trois
  * frontières indépendantes, pour qu'élargir l'une n'élargisse jamais l'espace professeur.
  */
 function vueDepense(depense) {
@@ -43,9 +43,9 @@ export async function routesMonEspace(api, { obtenirDepots, stockage }) {
 
     let { annee } = requete.query ?? {};
     if (annee === undefined) {
-      annee = (await parametres.lire())?.anneeScolaireCourante ?? null;
+      annee = (await parametres.lire())?.anneeCourante ?? null;
     } else if (!estAnneeValide(annee)) {
-      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
+      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
 
     // Toute son histoire, et la sienne seule : le report d'une année est le restant
@@ -57,11 +57,11 @@ export async function routesMonEspace(api, { obtenirDepots, stockage }) {
     const soldes = calculerSoldes(sesDotations, sesDepenses);
     const solde = soldes[annee] ?? SOLDE_VIDE;
     const depensesAnnee = sesDepenses
-      .filter((depense) => depense.anneeScolaire === annee)
+      .filter((depense) => depense.annee === annee)
       .sort((a, b) => a.date.localeCompare(b.date));
 
     return {
-      anneeScolaire: annee,
+      annee: annee,
       professeur: { nom: professeur.nom, prenom: professeur.prenom },
       montantInitial: solde.montantInitial,
       report: solde.report,

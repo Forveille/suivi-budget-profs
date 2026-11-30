@@ -1,6 +1,6 @@
-# Suivi du budget des professeurs
+# Compte scolaire et extra-scolaire de l'école JMB
 
-Cet outil sert à suivre, année scolaire par année scolaire, l'enveloppe de chaque professeur.
+Cet outil sert à suivre, année par année, l'enveloppe de chaque professeur.
 Le gestionnaire enregistre les factures de chaque professeur, avec leur justificatif (fichier), contre une dotation annuelle ;
 il clôture l'année en choisissant, professeur par professeur, ce qui est reporté sur l'année suivante.
 Chaque professeur peut se connecter pour consulter son propre solde, en lecture seule.
@@ -45,7 +45,7 @@ Le réglage est dans `docker-compose.yml` (côté machine) et dans `MONGO_URI` d
 Sur une base vide, la page de connexion renvoie vers l'écran **Première configuration** (« amorçage »).
 Il crée en une fois :
 
-- l'**année scolaire** courante (forme `2026-2027`) ;
+- l'**année** courante (forme `2026`) ;
 - le **compte administrateur** (identifiant et mot de passe de votre choix, 12 caractères au moins).
 
 Cet écran ne sert qu'une fois : dès qu'un administrateur existe, il redirige vers l'accueil.
@@ -75,13 +75,13 @@ docker compose exec mongo mongosh suivi-budget-profs --eval 'db.comptes.deleteOn
 ```
 
 (remplacez `suivi-budget-profs` par la valeur de `MONGO_BASE` si vous l'avez changée). Relancez `npm start` : l'écran **Première configuration** se rouvre.
-Recréez le compte gestionnaire et **saisissez de nouveau l'année scolaire courante** (elle remplace l'ancienne valeur) ; professeurs, comptes des professeurs, dotations, dépenses et documents ne sont pas touchés.
+Recréez le compte gestionnaire et **saisissez de nouveau l'année courante** (elle remplace l'ancienne valeur) ; professeurs, comptes des professeurs, dotations, dépenses et documents ne sont pas touchés.
 Les anciennes sessions du gestionnaire cessent de fonctionner. Ce qui précède a été vérifié en lisant le code (`POST /api/amorcage` n'est refusé que tant qu'un administrateur existe ; l'année est écrite par un `upsert`) ; la commande `mongosh` elle-même n'a pas été lancée sur une base réelle.
 
 ## Où sont les documents
 
-Les justificatifs sont des fichiers dans le dossier `documents/` (réglable avec `DOCUMENTS_DIR`), rangés par année scolaire :
-`documents/2026-2027/…`. Ce dossier n'est pas dans git.
+Les justificatifs sont des fichiers dans le dossier `documents/` (réglable avec `DOCUMENTS_DIR`), rangés par année :
+`documents/2026/…`. Ce dossier n'est pas dans git.
 
 Un justificatif n'est **jamais détruit**. Quand on supprime une dépense, ou qu'on remplace son justificatif par un autre,
 l'ancien fichier est déplacé dans `documents/<annee>/supprimes/` (précédé de la date et de l'heure). Il suffit de l'y retrouver pour le récupérer.
@@ -103,7 +103,7 @@ Sauvegardez de préférence quand personne n'est en train de saisir une dépense
 
 **Une sauvegarde rangée sur la même machine disparaît avec elle** (disque mort, vol, effacement).
 Copiez régulièrement le dossier daté ailleurs : clé USB, OneDrive.
-Pensez à sauvegarder avant de clôturer une année scolaire.
+Pensez à sauvegarder avant de clôturer une année.
 
 ## Restituer une sauvegarde
 

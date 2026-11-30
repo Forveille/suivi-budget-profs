@@ -1,13 +1,11 @@
 // Décisions des écrans d'amorçage et d'administration, sans DOM : testables depuis Node.
 import { enCentimes, enEuros } from './commun.js';
 
-const MOIS_AOUT = 7; // getMonth() : janvier = 0
 const ZERO_EN_EUROS = /^0+(?:[.,]0{1,2})?$/;
 
-/** L'année scolaire change au 1er août : en juillet on est encore dans celle qui se termine. */
-export function anneeScolaireDu(date) {
-  const debut = date.getMonth() >= MOIS_AOUT ? date.getFullYear() : date.getFullYear() - 1;
-  return `${debut}-${debut + 1}`;
+/** L'année civile de la date. */
+export function anneeDu(date) {
+  return String(date.getFullYear());
 }
 
 /**
@@ -112,14 +110,14 @@ export function reportPeutChanger(anneeCourante, ...annees) {
 /**
  * Compare la saisie du formulaire de modification à la dépense enregistrée : le `PUT` est partiel,
  * on n'envoie que ce qui change. La saisie porte le montant en euros ; le résultat, en centimes.
- * @param {{ professeurId: string, anneeScolaire: string, date: string, libelle: string, montant: number }} enregistree
- * @param {{ professeurId: string, anneeScolaire: string, date: string, libelle: string, montant: string | number }} saisie
+ * @param {{ professeurId: string, annee: string, date: string, libelle: string, montant: number }} enregistree
+ * @param {{ professeurId: string, annee: string, date: string, libelle: string, montant: string | number }} saisie
  */
 export function champsModifies(enregistree, saisie) {
   const centimes = versCentimes(saisie.montant);
   if (centimes === null) throw new Error('Le montant est obligatoire.');
   const modifications = {};
-  for (const champ of ['professeurId', 'anneeScolaire', 'date']) {
+  for (const champ of ['professeurId', 'annee', 'date']) {
     if (saisie[champ] !== enregistree[champ]) modifications[champ] = saisie[champ];
   }
   const libelle = String(saisie.libelle ?? '').trim();

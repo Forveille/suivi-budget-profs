@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { avantChaque, apresTout } from '../aide/base.js';
 import { creerApplication, connexion, creerAdministrateur, creerProfesseurAvecCompte, MOT_DE_PASSE_VALIDE } from '../aide/application.js';
 import { DUREE_BLOCAGE_MINUTES, ECHECS_AVANT_BLOCAGE } from '../../src/domaine/authentification.js';
-import { anneeScolairePour } from '../../src/domaine/annees.js';
+import { anneePour } from '../../src/domaine/annees.js';
 
 const MESSAGE_ECHEC = 'Identifiant ou mot de passe incorrect.';
 const NOUVEAU_MOT_DE_PASSE = 'nouveau-mot-de-passe';
@@ -210,7 +210,7 @@ describe('authentification', () => {
     const amorcage = await app.inject({
       method: 'POST',
       url: '/api/amorcage',
-      payload: { anneeScolaire: anneeScolairePour(new Date()), identifiant: 'gestion', motDePasse: MOT_DE_PASSE_VALIDE },
+      payload: { annee: anneePour(new Date()), identifiant: 'gestion', motDePasse: MOT_DE_PASSE_VALIDE },
     });
     const cookie = await connexion(app, 'gestion');
     const reponses = [

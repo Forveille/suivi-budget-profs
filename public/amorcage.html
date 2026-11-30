@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
-  <title>Première configuration – Suivi du budget des professeurs</title>
+  <link rel="icon" href="logo-jmb.png">
+  <title>Première configuration – Compte scolaire et extra-scolaire de l'école JMB</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
   <link rel="stylesheet" href="commun.css">
@@ -12,14 +12,15 @@
 </head>
 <body>
   <mg-app-header>
-    <span slot="header-title">Suivi du budget des professeurs</span>
+    <img slot="logo" class="logo-entete" src="logo-jmb.png" alt="">
+    <span slot="header-title">Compte scolaire et extra-scolaire de l'école JMB</span>
   </mg-app-header>
   <main class="page page--etroite" id="contenu">
     <h1>Première configuration</h1>
-    <p>Bienvenue. Choisissez l’année scolaire de départ et créez le compte du gestionnaire : vous ne ferez cette étape qu’une fois.</p>
+    <p>Bienvenue. Choisissez l’année de départ et créez le compte du gestionnaire : vous ne ferez cette étape qu’une fois.</p>
     <div class="messages" id="messages" role="alert"></div>
     <mg-form label-on-top id="formulaire" identifier="formulaire-amorcage">
-      <mg-input-text identifier="annee" label="Année scolaire" help-text="Forme « 2026-2027 »." placeholder="2026-2027" pattern="^\d{4}-\d{4}$" pattern-error-message="Saisissez l’année sous la forme 2026-2027." required></mg-input-text>
+      <mg-input-text identifier="annee" label="Année" help-text="Forme « 2026 »." placeholder="2026" pattern="^\d{4}$" pattern-error-message="Saisissez l’année sous la forme 2026." required></mg-input-text>
       <mg-input-text identifier="identifiant" label="Identifiant du gestionnaire" required autocomplete="username"></mg-input-text>
       <mg-input-password identifier="mot-de-passe" label="Mot de passe" help-text="Douze caractères au minimum." required autocomplete="new-password"></mg-input-password>
       <mg-input-password identifier="confirmation" label="Confirmation du mot de passe" required autocomplete="new-password"></mg-input-password>

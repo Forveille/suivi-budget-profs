@@ -29,7 +29,7 @@ describe('routes dépenses', () => {
   after(apresTout);
 
   const champsValides = (extra = {}) => ({
-    professeurId: professeur._id, anneeScolaire: '2026-2027', date: '2026-09-14', libelle: 'Manuels de physique', montant: '12345', ...extra,
+    professeurId: professeur._id, annee: '2026', date: '2026-09-14', libelle: 'Manuels de physique', montant: '12345', ...extra,
   });
   const pdf = (extra = {}) => ({ nomOrigine: 'Facture Été.pdf', typeMime: 'application/pdf', contenu: '%PDF-1.4 contenu', ...extra });
   const envoyer = (method, url, champs, fichiers = []) => {
@@ -47,14 +47,14 @@ describe('routes dépenses', () => {
       assert.equal(corps.montant, 12345);
       assert.equal(corps.libelle, 'Manuels de physique');
       assert.equal(corps.professeurId, professeur._id);
-      assert.equal(corps.anneeScolaire, '2026-2027');
+      assert.equal(corps.annee, '2026');
       assert.equal(corps.date, '2026-09-14');
       assert.deepEqual(corps.document, { nomOrigine: 'Facture Été.pdf', taille: 16, typeMime: 'application/pdf' });
       assert.equal(JSON.stringify(corps).includes('cheminRelatif'), false, 'le chemin disque ne sort pas de l’API');
 
       const [stockee] = await enBase();
       assert.equal(String(stockee._id), corps._id);
-      assert.equal(stockee.document.cheminRelatif, `2026-2027/${corps._id}-Facture-Ete.pdf`);
+      assert.equal(stockee.document.cheminRelatif, `2026/${corps._id}-Facture-Ete.pdf`);
       assert.equal(await readFile(path.join(dossier, stockee.document.cheminRelatif), 'utf8'), '%PDF-1.4 contenu');
       assert.deepEqual(await listerFichiers(dossier), [stockee.document.cheminRelatif]);
     });
@@ -68,9 +68,9 @@ describe('routes dépenses', () => {
     });
 
     it('impute sur l’année envoyée, pas sur la date de la facture', async () => {
-      const reponse = await creer(champsValides({ date: '2026-06-15', anneeScolaire: '2026-2027' }), []);
+      const reponse = await creer(champsValides({ date: '2026-06-15', annee: '2026' }), []);
       assert.equal(reponse.statusCode, 201);
-      assert.equal(reponse.json().anneeScolaire, '2026-2027');
+      assert.equal(reponse.json().annee, '2026');
       assert.equal(reponse.json().date, '2026-06-15');
     });
 
@@ -131,9 +131,9 @@ describe('routes dépenses', () => {
         [{ professeurId: undefined }, 'professeurId'],
         [{ professeurId: '665f1c2e8a1b2c3d4e5f6a7b' }, 'professeurId'],
         [{ professeurId: 'pas-un-identifiant' }, 'professeurId'],
-        [{ anneeScolaire: undefined }, 'anneeScolaire'],
-        [{ anneeScolaire: '2026' }, 'anneeScolaire'],
-        [{ anneeScolaire: '../..' }, 'anneeScolaire'],
+        [{ annee: undefined }, 'annee'],
+        [{ annee: '2026-2027' }, 'annee'],
+        [{ annee: '../..' }, 'annee'],
         [{ date: undefined }, 'date'],
         [{ date: '14/09/2026' }, 'date'],
         [{ date: '2026-02-30' }, 'date'],
@@ -163,12 +163,12 @@ describe('routes dépenses', () => {
       const collection = db.collection('depenses');
       await collection.createIndex({ libelle: 1 }, { unique: true, name: 'libelle_unique_test' });
       try {
-        await collection.insertOne({ libelle: 'Manuels de physique', professeurId: 'x', anneeScolaire: '2026-2027', montant: 1, document: null });
+        await collection.insertOne({ libelle: 'Manuels de physique', professeurId: 'x', annee: '2026', montant: 1, document: null });
         const reponse = await creer();
         assert.equal(reponse.statusCode, 500);
         const fichiers = await listerFichiers(dossier);
         assert.equal(fichiers.length, 1, 'le justificatif n’est pas perdu');
-        assert.ok(fichiers[0].startsWith('2026-2027/supprimes/'), fichiers[0]);
+        assert.ok(fichiers[0].startsWith('2026/supprimes/'), fichiers[0]);
         assert.equal(await collection.countDocuments(), 1);
       } finally {
         await collection.dropIndex('libelle_unique_test');
@@ -180,21 +180,21 @@ describe('routes dépenses', () => {
     it('liste par année et par professeur, sans exposer le chemin disque', async () => {
       const autre = (await creerProfesseurAvecCompte(db, { nom: 'Martin', prenom: 'Luc' })).professeur;
       await creer(champsValides({ libelle: 'A' }));
-      await creer(champsValides({ libelle: 'B', anneeScolaire: '2025-2026' }), []);
+      await creer(champsValides({ libelle: 'B', annee: '2025' }), []);
       await creer(champsValides({ libelle: 'C', professeurId: autre._id }), []);
 
-      const parAnnee = await app.inject({ method: 'GET', url: '/api/depenses?annee=2026-2027', headers: { cookie } });
+      const parAnnee = await app.inject({ method: 'GET', url: '/api/depenses?annee=2026', headers: { cookie } });
       assert.deepEqual(parAnnee.json().map((d) => d.libelle), ['A', 'C']);
 
-      const parProf = await app.inject({ method: 'GET', url: `/api/depenses?annee=2026-2027&professeurId=${professeur._id}`, headers: { cookie } });
+      const parProf = await app.inject({ method: 'GET', url: `/api/depenses?annee=2026&professeurId=${professeur._id}`, headers: { cookie } });
       assert.deepEqual(parProf.json().map((d) => d.libelle), ['A']);
       assert.equal(parProf.body.includes('cheminRelatif'), false);
     });
 
     it('sans annee, ne rend que les dépenses de l’année courante, comme les dotations', async () => {
-      await db.collection('parametres').updateOne({ _id: 'config' }, { $set: { anneeScolaireCourante: '2026-2027' } }, { upsert: true });
+      await db.collection('parametres').updateOne({ _id: 'config' }, { $set: { anneeCourante: '2026' } }, { upsert: true });
       await creer(champsValides({ libelle: 'Courante' }), []);
-      await creer(champsValides({ libelle: 'Ancienne', anneeScolaire: '2025-2026' }), []);
+      await creer(champsValides({ libelle: 'Ancienne', annee: '2025' }), []);
       const reponse = await app.inject({ method: 'GET', url: '/api/depenses', headers: { cookie } });
       assert.equal(reponse.statusCode, 200);
       assert.deepEqual(reponse.json().map((d) => d.libelle), ['Courante']);
@@ -208,7 +208,7 @@ describe('routes dépenses', () => {
     });
 
     it('refuse une année mal formée', async () => {
-      for (const annee of ['2026', '', '../x']) {
+      for (const annee of ['2026-2027', '', '../x']) {
         const reponse = await app.inject({ method: 'GET', url: `/api/depenses?annee=${annee}`, headers: { cookie } });
         assert.equal(reponse.statusCode, 400, annee);
         assert.equal(reponse.json().details.champ, 'annee');
@@ -227,7 +227,7 @@ describe('routes dépenses', () => {
       assert.equal(reponse.json().montant, 500);
       assert.equal(reponse.json().date, '2026-09-14');
       assert.deepEqual(reponse.json().document, cree.document);
-      assert.deepEqual(await listerFichiers(dossier), [`2026-2027/${cree._id}-Facture-Ete.pdf`]);
+      assert.deepEqual(await listerFichiers(dossier), [`2026/${cree._id}-Facture-Ete.pdf`]);
     });
 
     it('remplaçant le justificatif met l’ancien au rebut', async () => {
@@ -263,22 +263,22 @@ describe('routes dépenses', () => {
 
     it('changeant l’année déplace le fichier', async () => {
       const cree = await creerAvecDocument();
-      const reponse = await envoyer('PUT', `/api/depenses/${cree._id}`, { anneeScolaire: '2027-2028' });
+      const reponse = await envoyer('PUT', `/api/depenses/${cree._id}`, { annee: '2027' });
       assert.equal(reponse.statusCode, 200);
-      assert.equal(reponse.json().anneeScolaire, '2027-2028');
+      assert.equal(reponse.json().annee, '2027');
       const [stockee] = await enBase();
-      assert.equal(stockee.document.cheminRelatif, `2027-2028/${cree._id}-Facture-Ete.pdf`);
+      assert.equal(stockee.document.cheminRelatif, `2027/${cree._id}-Facture-Ete.pdf`);
       assert.deepEqual(await listerFichiers(dossier), [stockee.document.cheminRelatif]);
     });
 
     it('changeant l’année et le justificatif range le nouveau dans la nouvelle année', async () => {
       const cree = await creerAvecDocument();
-      const reponse = await envoyer('PUT', `/api/depenses/${cree._id}`, { anneeScolaire: '2027-2028' }, [pdf({ nomOrigine: 'Autre.pdf' })]);
+      const reponse = await envoyer('PUT', `/api/depenses/${cree._id}`, { annee: '2027' }, [pdf({ nomOrigine: 'Autre.pdf' })]);
       assert.equal(reponse.statusCode, 200);
       const fichiers = await listerFichiers(dossier);
       assert.equal(fichiers.length, 2);
-      assert.ok(fichiers.includes(`2027-2028/${cree._id}-Autre.pdf`));
-      assert.ok(fichiers.some((f) => f.startsWith('2026-2027/supprimes/')));
+      assert.ok(fichiers.includes(`2027/${cree._id}-Autre.pdf`));
+      assert.ok(fichiers.some((f) => f.startsWith('2026/supprimes/')));
     });
 
     it('un rejet (montant invalide, fichier interdit) ne change rien, ni en base ni sur le disque', async () => {
@@ -286,13 +286,13 @@ describe('routes dépenses', () => {
       const avant = await listerFichiers(dossier);
       const refus = [
         await envoyer('PUT', `/api/depenses/${cree._id}`, { montant: '0' }, [pdf({ nomOrigine: 'a.pdf' })]),
-        await envoyer('PUT', `/api/depenses/${cree._id}`, { anneeScolaire: '2027-2028' }, [pdf({ nomOrigine: 'a.exe' })]),
+        await envoyer('PUT', `/api/depenses/${cree._id}`, { annee: '2027' }, [pdf({ nomOrigine: 'a.exe' })]),
       ];
       assert.deepEqual(refus.map((r) => r.statusCode), [400, 400]);
       assert.deepEqual(await listerFichiers(dossier), avant);
       const [stockee] = await enBase();
       assert.equal(stockee.montant, 12345);
-      assert.equal(stockee.anneeScolaire, '2026-2027');
+      assert.equal(stockee.annee, '2026');
     });
 
     it('rend 404 pour une dépense inconnue ou un identifiant mal formé', async () => {
@@ -311,7 +311,7 @@ describe('routes dépenses', () => {
       assert.deepEqual(await enBase(), []);
       const fichiers = await listerFichiers(dossier);
       assert.equal(fichiers.length, 1, 'le justificatif survit');
-      assert.match(fichiers[0], /^2026-2027\/supprimes\//);
+      assert.match(fichiers[0], /^2026\/supprimes\//);
       assert.equal(await readFile(path.join(dossier, fichiers[0]), 'utf8'), '%PDF-1.4 contenu');
       const liste = await app.inject({ method: 'GET', url: '/api/depenses', headers: { cookie } });
       assert.deepEqual(liste.json(), []);
@@ -362,7 +362,7 @@ describe('routes dépenses', () => {
 
       const cree = (await creer()).json();
       const [stockee] = await enBase();
-      await db.collection('depenses').updateOne({ _id: stockee._id }, { $set: { 'document.cheminRelatif': '2026-2027/absent.pdf' } });
+      await db.collection('depenses').updateOne({ _id: stockee._id }, { $set: { 'document.cheminRelatif': '2026/absent.pdf' } });
       const perdu = await app.inject({ method: 'GET', url: `/api/depenses/${cree._id}/document`, headers: { cookie } });
       assert.equal(perdu.statusCode, 404);
     });

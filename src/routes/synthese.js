@@ -28,7 +28,7 @@ function vueDepense(depense) {
 const sommeDe = (lignes, champ) => lignes.reduce((total, ligne) => total + ligne[champ], 0);
 
 /**
- * Synthèse d'une année scolaire pour la vue d'ensemble (gestionnaire seul : le
+ * Synthèse d'une année pour la vue d'ensemble (gestionnaire seul : le
  * contrôle d'accès est fait par le hook d'autorisation). Les soldes viennent
  * tous de `calculerSoldes`, jamais recalculés ici.
  */
@@ -37,12 +37,12 @@ export async function routesSynthese(api, { obtenirDepots }) {
     const { professeurs, dotations, depenses, parametres } = obtenirDepots();
     let { annee } = requete.query ?? {};
     if (annee === undefined) {
-      annee = (await parametres.lire())?.anneeScolaireCourante ?? null;
+      annee = (await parametres.lire())?.anneeCourante ?? null;
     } else if (!estAnneeValide(annee)) {
-      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
+      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
     if (annee === null) {
-      return { anneeScolaire: null, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } };
+      return { annee: null, lignes: [], totaux: { dotation: 0, depense: 0, restant: 0 } };
     }
 
     // Le report d'une année est le restant de la précédente : on charge donc, en masse,
@@ -61,9 +61,9 @@ export async function routesSynthese(api, { obtenirDepots }) {
       const sesDotations = dotationsDuProfesseur.get(professeur._id) ?? [];
       const sesDepenses = depensesDuProfesseur.get(professeur._id) ?? [];
       const depensesAnnee = sesDepenses
-        .filter((depense) => depense.anneeScolaire === annee)
+        .filter((depense) => depense.annee === annee)
         .sort((a, b) => a.date.localeCompare(b.date));
-      const porteDotation = sesDotations.some((dotation) => dotation.anneeScolaire === annee);
+      const porteDotation = sesDotations.some((dotation) => dotation.annee === annee);
       if (!professeur.actif && !porteDotation && depensesAnnee.length === 0) continue;
 
       const solde = calculerSoldes(sesDotations, sesDepenses)[annee] ?? SOLDE_VIDE;
@@ -82,7 +82,7 @@ export async function routesSynthese(api, { obtenirDepots }) {
     }
 
     return {
-      anneeScolaire: annee,
+      annee: annee,
       lignes,
       totaux: { dotation: sommeDe(lignes, 'dotation'), depense: sommeDe(lignes, 'depense'), restant: sommeDe(lignes, 'restant') },
     };

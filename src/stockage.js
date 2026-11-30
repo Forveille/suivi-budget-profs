@@ -79,9 +79,9 @@ export function creerStockage({ racine } = {}) {
      * Écrit le justificatif d'une dépense. Contrôle le fichier, n'écrase rien.
      * @returns {Promise<{ nomOrigine: string, cheminRelatif: string, taille: number, typeMime: string }>}
      */
-    async enregistrerDocument({ tampon, nomOrigine, typeMime, anneeScolaire, idDepense }) {
+    async enregistrerDocument({ tampon, nomOrigine, typeMime, annee, idDepense }) {
       verifierFichier({ nomOrigine, typeMime, taille: tampon.length });
-      const voulu = cheminDocument(anneeScolaire, idDepense, nomOrigine);
+      const voulu = cheminDocument(annee, idDepense, nomOrigine);
       const cheminRelatif = await versNomLibre(voulu, (absolu) => writeFile(absolu, tampon, { flag: 'wx' }));
       return { nomOrigine, cheminRelatif, taille: tampon.length, typeMime: typeMimeSur(typeMime) };
     },
@@ -99,7 +99,7 @@ export function creerStockage({ racine } = {}) {
     /** Range le fichier dans le dossier d'une autre année ; rend son nouveau chemin relatif. */
     async deplacerVersAnnee(cheminRelatif, nouvelleAnnee) {
       if (typeof nouvelleAnnee !== 'string' || !SEGMENT_SUR.test(nouvelleAnnee)) {
-        throw erreurValidation('Valeur de anneeScolaire refusée.', { champ: 'anneeScolaire' });
+        throw erreurValidation('Valeur de annee refusée.', { champ: 'annee' });
       }
       const [anneeActuelle] = cheminRelatif.split('/');
       if (anneeActuelle === nouvelleAnnee) return cheminRelatif;

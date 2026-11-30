@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
-  <title>Clôture de l’année – Suivi du budget des professeurs</title>
+  <link rel="icon" href="logo-jmb.png">
+  <title>Clôture de l’année – Compte scolaire et extra-scolaire de l'école JMB</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
   <link rel="stylesheet" href="commun.css">
@@ -12,18 +12,19 @@
 </head>
 <body>
   <mg-app-header>
-    <span slot="header-title">Suivi du budget des professeurs</span>
+    <img slot="logo" class="logo-entete" src="logo-jmb.png" alt="">
+    <span slot="header-title">Compte scolaire et extra-scolaire de l'école JMB</span>
     <div slot="header-right" class="identite" id="identite"></div>
   </mg-app-header>
   <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
   <main class="page" id="contenu">
-    <h1>Clôture de l’année scolaire</h1>
+    <h1>Clôture de l’année</h1>
     <div class="messages" id="messages" role="alert"></div>
     <p id="introduction"></p>
     <div id="zone-cloture"></div>
   </main>
 
-  <mg-modal id="modal-cloture" modal-title="Clôturer l’année scolaire ?" dialog-role="alertdialog">
+  <mg-modal id="modal-cloture" modal-title="Clôturer l’année ?" dialog-role="alertdialog">
     <p id="cloture-texte"></p>
     <p>Cette opération se fait une seule fois par an et ne peut pas être annulée depuis l’application.</p>
     <div class="messages" id="messages-cloture" role="alert"></div>

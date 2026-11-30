@@ -24,28 +24,28 @@ describe('routes paramètres', () => {
   it('GET /api/parametres rend une année courante nulle sur base vierge', async () => {
     const reponse = await appeler('GET', '/api/parametres');
     assert.equal(reponse.statusCode, 200);
-    assert.deepEqual(reponse.json(), { anneeScolaireCourante: null });
+    assert.deepEqual(reponse.json(), { anneeCourante: null });
   });
 
   it('PUT /api/parametres fixe l’année courante et GET la relit', async () => {
-    const ecriture = await appeler('PUT', '/api/parametres', { anneeScolaireCourante: '2026-2027' });
+    const ecriture = await appeler('PUT', '/api/parametres', { anneeCourante: '2026' });
     assert.equal(ecriture.statusCode, 200);
-    assert.deepEqual(ecriture.json(), { anneeScolaireCourante: '2026-2027' });
-    assert.deepEqual((await appeler('GET', '/api/parametres')).json(), { anneeScolaireCourante: '2026-2027' });
+    assert.deepEqual(ecriture.json(), { anneeCourante: '2026' });
+    assert.deepEqual((await appeler('GET', '/api/parametres')).json(), { anneeCourante: '2026' });
   });
 
   it('PUT /api/parametres refuse une année mal formée ou absente', async () => {
-    await appeler('PUT', '/api/parametres', { anneeScolaireCourante: '2026-2027' });
-    for (const valeur of ['2026', '2026-2028', 2026, null, undefined]) {
-      const reponse = await appeler('PUT', '/api/parametres', { anneeScolaireCourante: valeur });
+    await appeler('PUT', '/api/parametres', { anneeCourante: '2026' });
+    for (const valeur of ['2026-2027', '1999', 2026, null, undefined]) {
+      const reponse = await appeler('PUT', '/api/parametres', { anneeCourante: valeur });
       assert.equal(reponse.statusCode, 400, `valeur=${String(valeur)}`);
-      assert.equal(reponse.json().details.champ, 'anneeScolaireCourante');
+      assert.equal(reponse.json().details.champ, 'anneeCourante');
     }
-    assert.equal((await appeler('GET', '/api/parametres')).json().anneeScolaireCourante, '2026-2027');
+    assert.equal((await appeler('GET', '/api/parametres')).json().anneeCourante, '2026');
   });
 
   it('PUT /api/parametres ne crée aucune dotation', async () => {
-    await appeler('PUT', '/api/parametres', { anneeScolaireCourante: '2027-2028' });
+    await appeler('PUT', '/api/parametres', { anneeCourante: '2027' });
     assert.equal(await db.collection('dotations').countDocuments(), 0);
   });
 });

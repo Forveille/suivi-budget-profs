@@ -11,7 +11,7 @@ import { creerDepotDepenses } from '../../src/depots/depenses.js';
 import { creerDepotParametres } from '../../src/depots/parametres.js';
 
 const CHAMPS_ESPACE = [
-  'anneeScolaire', 'annees', 'depense', 'depenses', 'dotation', 'montantInitial', 'professeur', 'report', 'restant',
+  'annee', 'annees', 'depense', 'depenses', 'dotation', 'montantInitial', 'professeur', 'report', 'restant',
 ];
 const CHAMPS_DEPENSE = ['_id', 'date', 'document', 'libelle', 'montant'];
 
@@ -34,7 +34,7 @@ describe('espace professeur', () => {
     cookie = await connexion(app, 'anne.durand');
     dotations = creerDepotDotations(db);
     depenses = creerDepotDepenses(db);
-    await creerDepotParametres(db).ecrire({ anneeScolaireCourante: '2026-2027' });
+    await creerDepotParametres(db).ecrire({ anneeCourante: '2026' });
   });
   afterEach(async () => {
     await app.close();
@@ -44,40 +44,40 @@ describe('espace professeur', () => {
 
   const monEspace = (requete = '', entetes = { cookie }) =>
     app.inject({ method: 'GET', url: `/api/mon-espace${requete}`, headers: entetes });
-  const doter = (professeur, anneeScolaire, montantInitial, reportActif = false) =>
-    dotations.enregistrer({ professeurId: professeur._id, anneeScolaire, montantInitial, reportActif });
-  const depenser = (professeur, anneeScolaire, date, montant, libelle = `Achat du ${date}`, document = null) =>
-    depenses.creer({ professeurId: professeur._id, anneeScolaire, date, libelle, montant, document });
+  const doter = (professeur, annee, montantInitial, reportActif = false) =>
+    dotations.enregistrer({ professeurId: professeur._id, annee, montantInitial, reportActif });
+  const depenser = (professeur, annee, date, montant, libelle = `Achat du ${date}`, document = null) =>
+    depenses.creer({ professeurId: professeur._id, annee, date, libelle, montant, document });
 
   /** Dépense accompagnée d'un justificatif réellement présent dans le dossier jetable. */
-  async function depenserAvecJustificatif(professeur, anneeScolaire, montant, nomOrigine = 'facture.pdf') {
-    const cheminRelatif = `${anneeScolaire}/${professeur._id}-${nomOrigine}`;
-    await mkdir(path.join(dossier, anneeScolaire), { recursive: true });
+  async function depenserAvecJustificatif(professeur, annee, montant, nomOrigine = 'facture.pdf') {
+    const cheminRelatif = `${annee}/${professeur._id}-${nomOrigine}`;
+    await mkdir(path.join(dossier, annee), { recursive: true });
     await writeFile(path.join(dossier, cheminRelatif), `%PDF-1.4 ${nomOrigine}`);
-    return depenser(professeur, anneeScolaire, '2026-09-14', montant, 'Manuels', {
+    return depenser(professeur, annee, '2026-09-14', montant, 'Manuels', {
       nomOrigine, cheminRelatif, taille: `%PDF-1.4 ${nomOrigine}`.length, typeMime: 'application/pdf',
     });
   }
 
   describe('GET /api/mon-espace', () => {
     it('rend le solde et les dépenses du professeur connecté', async () => {
-      await doter(anne, '2026-2027', 50000);
-      await depenser(anne, '2026-2027', '2026-10-02', 1250, 'Cahiers');
-      await depenserAvecJustificatif(anne, '2026-2027', 5000);
-      await depenser(anne, '2025-2026', '2025-10-01', 999, 'Année passée');
+      await doter(anne, '2026', 50000);
+      await depenser(anne, '2026', '2026-10-02', 1250, 'Cahiers');
+      await depenserAvecJustificatif(anne, '2026', 5000);
+      await depenser(anne, '2025', '2025-10-01', 999, 'Année passée');
 
-      const reponse = await monEspace('?annee=2026-2027');
+      const reponse = await monEspace('?annee=2026');
       assert.equal(reponse.statusCode, 200);
       const corps = reponse.json();
       assert.deepEqual(Object.keys(corps).sort(), CHAMPS_ESPACE);
-      assert.equal(corps.anneeScolaire, '2026-2027');
+      assert.equal(corps.annee, '2026');
       assert.deepEqual(corps.professeur, { nom: 'Durand', prenom: 'Anne' });
       assert.equal(corps.montantInitial, 50000);
       assert.equal(corps.report, 0);
       assert.equal(corps.dotation, 50000);
       assert.equal(corps.depense, 6250);
       assert.equal(corps.restant, 43750);
-      assert.deepEqual(corps.annees, ['2025-2026', '2026-2027']);
+      assert.deepEqual(corps.annees, ['2025', '2026']);
 
       // Triées par date, et seulement celles de l'année demandée.
       assert.deepEqual(
@@ -93,32 +93,32 @@ describe('espace professeur', () => {
     });
 
     it('sans « annee », rend l’année courante des paramètres', async () => {
-      await doter(anne, '2026-2027', 42000);
+      await doter(anne, '2026', 42000);
       const corps = (await monEspace()).json();
-      assert.equal(corps.anneeScolaire, '2026-2027');
+      assert.equal(corps.annee, '2026');
       assert.equal(corps.dotation, 42000);
     });
 
     it('donne accès aux années passées du professeur', async () => {
-      await doter(anne, '2025-2026', 30000);
-      await depenser(anne, '2025-2026', '2025-11-03', 2000, 'Craies');
-      await doter(anne, '2026-2027', 50000);
+      await doter(anne, '2025', 30000);
+      await depenser(anne, '2025', '2025-11-03', 2000, 'Craies');
+      await doter(anne, '2026', 50000);
 
-      const corps = (await monEspace('?annee=2025-2026')).json();
-      assert.equal(corps.anneeScolaire, '2025-2026');
+      const corps = (await monEspace('?annee=2025')).json();
+      assert.equal(corps.annee, '2025');
       assert.equal(corps.montantInitial, 30000);
       assert.equal(corps.depense, 2000);
       assert.equal(corps.restant, 28000);
       assert.deepEqual(corps.depenses.map((depense) => depense.libelle), ['Craies']);
-      assert.deepEqual(corps.annees, ['2025-2026', '2026-2027']);
+      assert.deepEqual(corps.annees, ['2025', '2026']);
     });
 
     it('fait apparaître le report dans sa dotation', async () => {
-      await doter(anne, '2025-2026', 50000);
-      await depenser(anne, '2025-2026', '2025-11-03', 10000, 'Craies');
-      await doter(anne, '2026-2027', 30000, true);
+      await doter(anne, '2025', 50000);
+      await depenser(anne, '2025', '2025-11-03', 10000, 'Craies');
+      await doter(anne, '2026', 30000, true);
 
-      const corps = (await monEspace('?annee=2026-2027')).json();
+      const corps = (await monEspace('?annee=2026')).json();
       assert.equal(corps.montantInitial, 30000);
       assert.equal(corps.report, 40000);
       assert.equal(corps.dotation, 70000);
@@ -126,16 +126,16 @@ describe('espace professeur', () => {
     });
 
     it('ignore un « professeurId » ajouté à la main', async () => {
-      await doter(anne, '2026-2027', 50000);
-      await doter(paul, '2026-2027', 777777);
-      await depenser(paul, '2026-2027', '2026-09-01', 123456, 'Secret de Paul');
+      await doter(anne, '2026', 50000);
+      await doter(paul, '2026', 777777);
+      await depenser(paul, '2026', '2026-09-01', 123456, 'Secret de Paul');
 
-      const attendu = (await monEspace('?annee=2026-2027')).body;
+      const attendu = (await monEspace('?annee=2026')).body;
       const falsifications = [
-        `?annee=2026-2027&professeurId=${paul._id}`,
-        `?professeurId=${paul._id}&annee=2026-2027`,
-        `?annee=2026-2027&professeurId=${anne._id}`,
-        '?annee=2026-2027&professeurId=',
+        `?annee=2026&professeurId=${paul._id}`,
+        `?professeurId=${paul._id}&annee=2026`,
+        `?annee=2026&professeurId=${anne._id}`,
+        '?annee=2026&professeurId=',
       ];
       for (const requete of falsifications) {
         const reponse = await monEspace(requete);
@@ -145,23 +145,23 @@ describe('espace professeur', () => {
     });
 
     it('ne rend aucune donnée d’un autre professeur', async () => {
-      await doter(anne, '2026-2027', 50000);
-      await depenser(anne, '2026-2027', '2026-10-02', 1250, 'Cahiers');
-      await doter(paul, '2026-2027', 777777);
-      await depenserAvecJustificatif(paul, '2026-2027', 123456, 'facture-de-paul.pdf');
-      await depenser(paul, '2024-2025', '2024-10-02', 424242, 'Vieil achat de Paul');
+      await doter(anne, '2026', 50000);
+      await depenser(anne, '2026', '2026-10-02', 1250, 'Cahiers');
+      await doter(paul, '2026', 777777);
+      await depenserAvecJustificatif(paul, '2026', 123456, 'facture-de-paul.pdf');
+      await depenser(paul, '2024', '2024-10-02', 424242, 'Vieil achat de Paul');
 
-      const corps = (await monEspace('?annee=2026-2027')).body;
+      const corps = (await monEspace('?annee=2026')).body;
       for (const trace of ['Martin', 'Paul', '777777', '123456', '424242', 'facture-de-paul', paul._id]) {
         assert.equal(corps.includes(trace), false, `« ${trace} » ne doit pas figurer dans la réponse`);
       }
       // Ni total d'école, ni liste de professeurs : les seules années citées sont les siennes.
       assert.deepEqual(Object.keys(JSON.parse(corps)).sort(), CHAMPS_ESPACE);
-      assert.deepEqual(JSON.parse(corps).annees, ['2026-2027']);
+      assert.deepEqual(JSON.parse(corps).annees, ['2026']);
     });
 
     it('rend 400 sur une année mal formée', async () => {
-      for (const annee of ['2026', '2026-2028', 'toute', '']) {
+      for (const annee of ['2026-2027', '1999', 'toute', '']) {
         const reponse = await monEspace(`?annee=${annee}`);
         assert.equal(reponse.statusCode, 400, annee);
         assert.deepEqual(Object.keys(reponse.json()).sort(), ['details', 'message']);
@@ -169,11 +169,11 @@ describe('espace professeur', () => {
     });
 
     it('rend 200 et des zéros sur une année où le professeur n’a rien', async () => {
-      await doter(anne, '2026-2027', 50000);
-      const reponse = await monEspace('?annee=2030-2031');
+      await doter(anne, '2026', 50000);
+      const reponse = await monEspace('?annee=2030');
       assert.equal(reponse.statusCode, 200);
       const corps = reponse.json();
-      assert.equal(corps.anneeScolaire, '2030-2031');
+      assert.equal(corps.annee, '2030');
       assert.deepEqual(corps.professeur, { nom: 'Durand', prenom: 'Anne' });
       assert.equal(corps.montantInitial, 0);
       assert.equal(corps.report, 0);
@@ -181,12 +181,12 @@ describe('espace professeur', () => {
       assert.equal(corps.depense, 0);
       assert.equal(corps.restant, 0);
       assert.deepEqual(corps.depenses, []);
-      assert.deepEqual(corps.annees, ['2026-2027']);
+      assert.deepEqual(corps.annees, ['2026']);
     });
 
     it('rend 404 quand le compte n’est rattaché à aucun professeur existant', async () => {
       await db.collection('professeurs').deleteOne({ _id: new ObjectId(anne._id) });
-      const reponse = await monEspace('?annee=2026-2027');
+      const reponse = await monEspace('?annee=2026');
       assert.equal(reponse.statusCode, 404);
       assert.deepEqual(Object.keys(reponse.json()).sort(), ['details', 'message']);
       // Message propre à la situation, et non le 404 d'adresse inconnue : la route a bien répondu.
@@ -196,7 +196,7 @@ describe('espace professeur', () => {
     it('rend 403 pour un administrateur', async () => {
       await creerAdministrateur(db);
       const cookieAdministrateur = await connexion(app, 'gestion');
-      const reponse = await monEspace('?annee=2026-2027', { cookie: cookieAdministrateur });
+      const reponse = await monEspace('?annee=2026', { cookie: cookieAdministrateur });
       assert.equal(reponse.statusCode, 403);
     });
   });
@@ -206,7 +206,7 @@ describe('espace professeur', () => {
       app.inject({ method: 'GET', url: `/api/mon-espace/depenses/${id}/document`, headers: entetes });
 
     it('télécharge son justificatif', async () => {
-      const depense = await depenserAvecJustificatif(anne, '2026-2027', 5000);
+      const depense = await depenserAvecJustificatif(anne, '2026', 5000);
       const reponse = await document(depense._id);
       assert.equal(reponse.statusCode, 200);
       assert.equal(reponse.headers['content-type'], 'application/pdf');
@@ -216,9 +216,9 @@ describe('espace professeur', () => {
     });
 
     it('rend le même 404 sur la dépense d’un collègue, une dépense inconnue, un identifiant mal formé ou une dépense sans justificatif', async () => {
-      const deAnne = await depenserAvecJustificatif(anne, '2026-2027', 5000);
-      const dePaul = await depenserAvecJustificatif(paul, '2026-2027', 123456, 'facture-de-paul.pdf');
-      const sansJustificatif = await depenser(anne, '2026-2027', '2026-10-02', 1250, 'Cahiers');
+      const deAnne = await depenserAvecJustificatif(anne, '2026', 5000);
+      const dePaul = await depenserAvecJustificatif(paul, '2026', 123456, 'facture-de-paul.pdf');
+      const sansJustificatif = await depenser(anne, '2026', '2026-10-02', 1250, 'Cahiers');
 
       const refus = [];
       for (const id of [dePaul._id, '0123456789abcdef01234567', 'pas-un-identifiant', sansJustificatif._id]) {
@@ -235,7 +235,7 @@ describe('espace professeur', () => {
     });
 
     it('rend 403 pour un administrateur', async () => {
-      const depense = await depenserAvecJustificatif(anne, '2026-2027', 5000);
+      const depense = await depenserAvecJustificatif(anne, '2026', 5000);
       await creerAdministrateur(db);
       const cookieAdministrateur = await connexion(app, 'gestion');
       assert.equal((await document(depense._id, { cookie: cookieAdministrateur })).statusCode, 403);

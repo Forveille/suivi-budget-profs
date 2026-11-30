@@ -10,7 +10,7 @@ function parProfesseur(elements) {
 }
 
 /**
- * Clôture d'année scolaire (gestionnaire seul : le contrôle d'accès est fait par le hook
+ * Clôture d'année (gestionnaire seul : le contrôle d'accès est fait par le hook
  * d'autorisation). Les règles métier vivent dans le domaine ; la route charge, délègue, écrit.
  */
 export async function routesCloture(api, { obtenirDepots }) {
@@ -18,12 +18,12 @@ export async function routesCloture(api, { obtenirDepots }) {
     const { professeurs, dotations, depenses, parametres } = obtenirDepots();
     let { annee } = requete.query ?? {};
     if (annee === undefined) {
-      annee = (await parametres.lire())?.anneeScolaireCourante ?? null;
+      annee = (await parametres.lire())?.anneeCourante ?? null;
       if (annee === null) {
         throw erreurValidation('Aucune année courante n’est définie : précisez l’année à clôturer avec le paramètre « annee ».', { champ: 'annee' });
       }
     } else if (!estAnneeValide(annee)) {
-      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
+      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
 
     const [tousProfesseurs, toutesDotations, toutesDepenses] = await Promise.all([
@@ -43,7 +43,7 @@ export async function routesCloture(api, { obtenirDepots }) {
     const { professeurs, dotations, parametres } = obtenirDepots();
     const { anneeSource, anneeCible, choix } = requete.body ?? {};
     if (!estAnneeValide(anneeSource)) {
-      throw erreurValidation('« anneeSource » doit avoir la forme « 2026-2027 ».', { champ: 'anneeSource' });
+      throw erreurValidation('« anneeSource » doit avoir la forme « 2026 ».', { champ: 'anneeSource' });
     }
     if (anneeCible !== anneeSuivante(anneeSource)) {
       throw erreurValidation(`« anneeCible » doit être l’année qui suit ${anneeSource}.`, { champ: 'anneeCible', attendue: anneeSuivante(anneeSource) });
@@ -68,7 +68,7 @@ export async function routesCloture(api, { obtenirDepots }) {
 
     await dotations.insererPlusieurs(nouvelles);
     // Si cette bascule échoue, l'erreur remonte : un échec visible vaut mieux qu'une année courante fausse.
-    await parametres.ecrire({ anneeScolaireCourante: anneeCible });
-    return { anneeScolaireCourante: anneeCible, dotationsCreees: nouvelles.length };
+    await parametres.ecrire({ anneeCourante: anneeCible });
+    return { anneeCourante: anneeCible, dotationsCreees: nouvelles.length };
   });
 }

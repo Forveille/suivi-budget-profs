@@ -309,7 +309,7 @@ formulaireDotations.addEventListener('form-submit', async () => {
 try {
   const { annees, anneeCourante } = await appel('GET', '/api/annees');
   // mg-input-select exige ses éléments dès l'insertion : on ne le crée qu'une fois les années connues.
-  selecteurAnnee = creer('mg-input-select', { identifier: 'annee-dotations', label: 'Année scolaire', required: '' });
+  selecteurAnnee = creer('mg-input-select', { identifier: 'annee-dotations', label: 'Année', required: '' });
   selecteurAnnee.items = annees.map((annee) => ({ title: annee, value: annee }));
   selecteurAnnee.value = anneeCourante ?? annees.at(-1);
   selecteurAnnee.addEventListener('value-change', () => chargerDotations().catch((erreur) => afficherErreur(erreur.message)));

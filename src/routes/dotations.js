@@ -33,7 +33,7 @@ function vueDotation(dotation, professeur) {
   return {
     _id: dotation._id,
     professeurId: dotation.professeurId,
-    anneeScolaire: dotation.anneeScolaire,
+    annee: dotation.annee,
     montantInitial: dotation.montantInitial,
     reportActif: dotation.reportActif === true,
     derniereModification: dotation.modifications?.at(-1)?.date ?? null,
@@ -51,11 +51,11 @@ export async function routesDotations(api, { obtenirDepots }) {
   async function anneeDemandee(requete, { repliSurCourante }) {
     const { annee } = requete.query ?? {};
     if (annee === undefined && repliSurCourante) {
-      const courante = (await obtenirDepots().parametres.lire())?.anneeScolaireCourante;
+      const courante = (await obtenirDepots().parametres.lire())?.anneeCourante;
       if (courante) return courante;
     }
     if (!estAnneeValide(annee)) {
-      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026-2027 ».', { champ: 'annee' });
+      throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
     return annee;
   }
@@ -81,7 +81,7 @@ export async function routesDotations(api, { obtenirDepots }) {
       const reportActif = corps.reportActif === undefined ? false : booleenRequis(corps.reportActif);
       try {
         const creee = await dotations.enregistrer({
-          professeurId: professeur._id, anneeScolaire: annee, montantInitial, reportActif, modifications: [],
+          professeurId: professeur._id, annee: annee, montantInitial, reportActif, modifications: [],
         });
         return vueDotation(creee, professeur);
       } catch (erreur) {

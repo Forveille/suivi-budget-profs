@@ -17,7 +17,7 @@ export async function routesAmorcage(instance, { obtenirDepots }) {
 
   instance.post('/amorcage', async (requete, reponse) => {
     const { comptes, parametres } = obtenirDepots();
-    const { anneeScolaire, identifiant, motDePasse } = requete.body ?? {};
+    const { annee, identifiant, motDePasse } = requete.body ?? {};
 
     if (await comptes.existeAdministrateur()) {
       throw erreurConflit('L’amorçage a déjà été fait : un compte gestionnaire existe.');
@@ -25,8 +25,8 @@ export async function routesAmorcage(instance, { obtenirDepots }) {
     if (typeof identifiant !== 'string' || normaliserIdentifiant(identifiant) === '') {
       throw erreurValidation('L’identifiant du gestionnaire est obligatoire.');
     }
-    if (!estAnneeValide(anneeScolaire)) {
-      throw erreurValidation('L’année scolaire est invalide.', { attendu: 'AAAA-AAAA' });
+    if (!estAnneeValide(annee)) {
+      throw erreurValidation('L’année est invalide.', { attendu: 'AAAA' });
     }
     verifierForceMotDePasse(motDePasse);
 
@@ -49,8 +49,8 @@ export async function routesAmorcage(instance, { obtenirDepots }) {
       if (erreur.code === CODE_DUPLICATION) throw erreurConflit('Cet identifiant est déjà utilisé.');
       throw erreur;
     }
-    await parametres.ecrire({ anneeScolaireCourante: anneeScolaire });
+    await parametres.ecrire({ anneeCourante: annee });
 
-    return reponse.code(201).send({ identifiant: compte.identifiant, role: compte.role, anneeScolaire });
+    return reponse.code(201).send({ identifiant: compte.identifiant, role: compte.role, annee });
   });
 }

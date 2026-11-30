@@ -2,12 +2,12 @@ import { describe, it, beforeEach, afterEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { avantChaque, apresTout } from '../aide/base.js';
 import { creerApplication, connexion, creerAdministrateur, MOT_DE_PASSE_VALIDE } from '../aide/application.js';
-import { anneeScolairePour } from '../../src/domaine/annees.js';
+import { anneePour } from '../../src/domaine/annees.js';
 
 describe('amorçage', () => {
   let db;
   let app;
-  const ANNEE = anneeScolairePour(new Date());
+  const ANNEE = anneePour(new Date());
 
   beforeEach(async () => {
     db = await avantChaque();
@@ -27,12 +27,12 @@ describe('amorçage', () => {
   });
 
   it('POST /api/amorcage crée l’année courante et le compte administrateur', async () => {
-    const reponse = await amorcer({ anneeScolaire: ANNEE, identifiant: 'Gestion', motDePasse: MOT_DE_PASSE_VALIDE });
+    const reponse = await amorcer({ annee: ANNEE, identifiant: 'Gestion', motDePasse: MOT_DE_PASSE_VALIDE });
     assert.equal(reponse.statusCode, 201);
-    assert.deepEqual(reponse.json(), { identifiant: 'gestion', role: 'administrateur', anneeScolaire: ANNEE });
+    assert.deepEqual(reponse.json(), { identifiant: 'gestion', role: 'administrateur', annee: ANNEE });
 
     const parametres = await db.collection('parametres').findOne({ _id: 'config' });
-    assert.equal(parametres.anneeScolaireCourante, ANNEE);
+    assert.equal(parametres.anneeCourante, ANNEE);
 
     const compte = await db.collection('comptes').findOne({ role: 'administrateur' });
     assert.equal(compte.identifiant, 'gestion');
@@ -48,24 +48,24 @@ describe('amorçage', () => {
   });
 
   it('POST /api/amorcage refuse un mot de passe de moins de douze caractères', async () => {
-    const reponse = await amorcer({ anneeScolaire: ANNEE, identifiant: 'gestion', motDePasse: 'trop-court' });
+    const reponse = await amorcer({ annee: ANNEE, identifiant: 'gestion', motDePasse: 'trop-court' });
     assert.equal(reponse.statusCode, 400);
     assert.equal(reponse.json().details.longueurMinimale, 12);
     assert.equal(await db.collection('comptes').countDocuments({}), 0);
     assert.equal(await db.collection('parametres').countDocuments({}), 0);
   });
 
-  it('POST /api/amorcage refuse une année scolaire invalide ou un identifiant non chaîne', async () => {
-    const annee = await amorcer({ anneeScolaire: '2026-2028', identifiant: 'gestion', motDePasse: MOT_DE_PASSE_VALIDE });
+  it('POST /api/amorcage refuse une année invalide ou un identifiant non chaîne', async () => {
+    const annee = await amorcer({ annee: '2026-2027', identifiant: 'gestion', motDePasse: MOT_DE_PASSE_VALIDE });
     assert.equal(annee.statusCode, 400);
-    const identifiant = await amorcer({ anneeScolaire: ANNEE, identifiant: { $ne: null }, motDePasse: MOT_DE_PASSE_VALIDE });
+    const identifiant = await amorcer({ annee: ANNEE, identifiant: { $ne: null }, motDePasse: MOT_DE_PASSE_VALIDE });
     assert.equal(identifiant.statusCode, 400);
     assert.equal(await db.collection('comptes').countDocuments({}), 0);
   });
 
   it('POST /api/amorcage est refusé une fois un administrateur existant', async () => {
     await creerAdministrateur(db);
-    const reponse = await amorcer({ anneeScolaire: ANNEE, identifiant: 'autre', motDePasse: MOT_DE_PASSE_VALIDE });
+    const reponse = await amorcer({ annee: ANNEE, identifiant: 'autre', motDePasse: MOT_DE_PASSE_VALIDE });
     assert.equal(reponse.statusCode, 409);
     assert.equal(await db.collection('comptes').countDocuments({}), 1);
   });

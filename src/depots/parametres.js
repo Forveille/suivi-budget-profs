@@ -8,8 +8,8 @@ export function creerDepotParametres(db) {
     async lire() {
       return collection.findOne({ _id: 'config' });
     },
-    async ecrire({ anneeScolaireCourante }) {
-      await collection.updateOne({ _id: 'config' }, { $set: { anneeScolaireCourante } }, { upsert: true });
+    async ecrire({ anneeCourante }) {
+      await collection.updateOne({ _id: 'config' }, { $set: { anneeCourante } }, { upsert: true });
     },
   };
 }

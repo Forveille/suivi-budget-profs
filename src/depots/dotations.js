@@ -8,15 +8,15 @@ export function creerDepotDotations(db) {
   const collection = db.collection('dotations');
   const lister = async (filtre) => (await collection.find(filtre).toArray()).map(versObjetSimple);
   const parProfesseurEtAnnee = async (professeurId, annee) =>
-    versObjetSimple(await collection.findOne({ professeurId, anneeScolaire: annee }));
+    versObjetSimple(await collection.findOne({ professeurId, annee: annee }));
 
   return {
-    listerParAnnee: (annee) => lister({ anneeScolaire: annee }),
+    listerParAnnee: (annee) => lister({ annee: annee }),
     listerParProfesseur: (professeurId) => lister({ professeurId }),
     parProfesseurEtAnnee,
     enregistrer: (dotation) => inserer(collection, dotation),
     async modifier(professeurId, annee, champs, motif, maintenant = new Date()) {
-      const actuelle = await collection.findOne({ professeurId, anneeScolaire: annee });
+      const actuelle = await collection.findOne({ professeurId, annee: annee });
       if (!actuelle) return null;
       const entrees = Object.entries(champs)
         .filter(([champ, valeur]) => actuelle[champ] !== valeur)
@@ -39,7 +39,7 @@ export function creerDepotDotations(db) {
       if (dotations.length > 0) await collection.insertMany(dotations.map((d) => ({ ...d })));
     },
     async anneesConnues() {
-      return (await collection.distinct('anneeScolaire')).sort();
+      return (await collection.distinct('annee')).sort();
     },
   };
 }
