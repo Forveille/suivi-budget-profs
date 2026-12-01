@@ -782,3 +782,40 @@ describe('aucun report : chaque année est indépendante', () => {
     }
   });
 });
+
+describe('écran « Administratif » (dépenses de fonctionnement de l’école)', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('should servir administratif.html avec son script', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/administratif.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/administratif\.js"/);
+    const script = await app.inject({ method: 'GET', url: '/js/administratif.js' });
+    assert.equal(script.statusCode, 200);
+  });
+
+  it('should proposer Administratif dans le menu du gestionnaire et pas dans celui d’un professeur', () => {
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    const bloc = (nom) => commun.slice(commun.indexOf(`const ${nom}`), commun.indexOf('];', commun.indexOf(`const ${nom}`)));
+    assert.match(bloc('ENTREES_ADMINISTRATEUR'), /href: 'administratif\.html', libelle: 'Administratif'/);
+    assert.doesNotMatch(bloc('ENTREES_PROFESSEUR'), /administratif/);
+  });
+
+  it('should lier une carte de l’accueil vers administratif.html', () => {
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'index.html'), 'utf8'), /<a class="lien-acces" href="administratif\.html">/);
+  });
+
+  it('should n’appeler que /api/administratif et /api/annees, jamais l’argent des professeurs', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'administratif.js'), 'utf8');
+    const appels = [...script.matchAll(/`?['`](\/api\/[a-z-]+)/g)].map((m) => m[1]);
+    assert.ok(appels.length > 0);
+    for (const chemin of appels) assert.ok(['/api/administratif', '/api/annees'].includes(chemin), chemin);
+    assert.doesNotMatch(script, /\/api\/(depenses|synthese|professeurs|dotations)/);
+  });
+});

@@ -62,6 +62,7 @@ async function seDeconnecter() {
 const ENTREES_ADMINISTRATEUR = [
   { page: 'index', href: 'index.html', libelle: 'Accueil' },
   { page: 'saisie', href: 'saisie.html', libelle: 'Saisir une dépense' },
+  { page: 'administratif', href: 'administratif.html', libelle: 'Administratif' },
   { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
   { page: 'administration', href: 'administration.html', libelle: 'Administration' },
   { page: 'tranche2', href: 'tranche2.html', libelle: 'Tranche 2' },
