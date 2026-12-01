@@ -88,6 +88,10 @@ Un exemple, pour une école de 140 élèves :
    puis, pour chaque professeur actif, ses élèves de janvier. L'aperçu du partage s'affiche en direct.
    La validation crée l'année et en fait l'année courante.
 2. **Toute l'année** : saisissez les factures (**Saisir une dépense**).
+   Les fournitures de l'école (papier de photocopieuse, crayons, livrets…) se saisissent à part, dans le menu **Administratif** :
+   elles s'imputent sur le budget administratif de l'année (élèves de l'école en janvier × 12,50 €, soit 1 750,00 € pour 140 élèves).
+   La page montre le budget, le dépensé et le reste, et la liste des dépenses à corriger ou supprimer. Ce budget ne touche jamais
+   à l'argent des professeurs : leurs soldes, la vue d'ensemble et la tranche 2 l'ignorent.
 3. **Septembre — la tranche 2** : ajoutez ou désactivez d'abord les professeurs qui arrivent ou partent, puis ouvrez le menu **Tranche 2**.
    Les effectifs y sont préremplis avec ceux de janvier ; corrigez-les si besoin, vérifiez l'aperçu, puis **Valider la tranche 2**.
    Tant que cette validation n'est pas faite, les professeurs voient « Tranche 2 : en septembre ».
