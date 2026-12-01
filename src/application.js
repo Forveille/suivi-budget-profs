@@ -14,6 +14,7 @@ import { creerDepotParametres } from './depots/parametres.js';
 import { creerDepotProfesseurs } from './depots/professeurs.js';
 import { creerDepotSessions } from './depots/sessions.js';
 import { creerStockage } from './stockage.js';
+import { routesAdministratif } from './routes/administratif.js';
 import { routesAmorcage } from './routes/amorcage.js';
 import { routesAuthentification } from './routes/authentification.js';
 import { routesAnnees } from './routes/annees.js';
@@ -99,6 +100,7 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
     api.register(routesProfesseurs, { obtenirDepots });
     api.register(routesDotations, { obtenirDepots });
     api.register(routesDepenses, { obtenirDepots, stockage });
+    api.register(routesAdministratif, { obtenirDepots, stockage });
     api.register(routesParametres, { obtenirDepots });
     api.register(routesAnnees, { obtenirDepots });
     api.register(routesFiches, { obtenirDepots });
