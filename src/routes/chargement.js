@@ -12,7 +12,7 @@ export async function chargerCalculs(depots) {
     depots.dotations.listerTout(),
     depots.depenses.lister(),
   ]);
-  const { dotations, repartitions } = enrichirDotations(fiches, dotationsBrutes, professeurs.map((professeur) => professeur._id));
+  const { dotations, repartitions } = enrichirDotations(fiches, dotationsBrutes, professeurs.map((professeur) => professeur._id), depenses);
   return { professeurs, fiches, dotations, repartitions, depenses };
 }
 

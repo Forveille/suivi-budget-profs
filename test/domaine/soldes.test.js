@@ -59,9 +59,22 @@ test('le montant reversé à la tranche 2 sort de la dotation : le professeur pa
   assert.deepEqual(soldes['2026'], { annee: '2026', tranche1: 75000, tranche2: 0, dotation: 60000, depense: 60000, reverse: 15000, restant: 0 });
 });
 
-test('une dépense arrivée après le reversement met le professeur parti en négatif', () => {
-  const soldes = calculerSoldes([{ ...dot('2026', 75000), reverse: 15000 }], [dep('2026', 60000), dep('2026', 2000)]);
-  assert.equal(soldes['2026'].restant, -2000);
+test('enrichirDotations : la dotation d’un professeur parti porte son reste reversé, calculé avec ses dépenses de l’année', () => {
+  const fiches = [{ _id: '2026', elevesEcole: 140, montantAlloueForce: null, ...TAUX_DEFAUT }];
+  const brutes = [
+    { professeurId: 'a', annee: '2026', elevesTranche1: 100, elevesTranche2: 100 },
+    { professeurId: 'e', annee: '2026', elevesTranche1: 40, elevesTranche2: null, parti: true },
+    { professeurId: 'e', annee: '2025', elevesTranche1: 40, elevesTranche2: 40 },
+  ];
+  const depenses = [{ professeurId: 'e', annee: '2026', montant: 60000 }, { professeurId: 'e', annee: '2025', montant: 1000 }, { professeurId: 'a', annee: '2026', montant: 5000 }];
+  const { dotations, repartitions } = enrichirDotations(fiches, brutes, ['a', 'e'], depenses);
+  const e2026 = dotations.find((d) => d.professeurId === 'e' && d.annee === '2026');
+  assert.equal(e2026.part1, 120000);
+  assert.equal(e2026.reverse, 60000);
+  assert.equal(dotations.find((d) => d.professeurId === 'a').reverse, 0);
+  assert.equal(repartitions.get('2026').enveloppe2Totale, 200000);
+  const soldes = calculerSoldes(dotations.filter((d) => d.professeurId === 'e'), depenses.filter((d) => d.professeurId === 'e'));
+  assert.deepEqual(soldes['2026'], { annee: '2026', tranche1: 120000, tranche2: 0, dotation: 60000, depense: 60000, reverse: 60000, restant: 0 });
 });
 
 test('chaque année est indépendante : le restant d’une année ne passe jamais à la suivante', () => {

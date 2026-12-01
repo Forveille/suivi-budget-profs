@@ -5,7 +5,6 @@ import {
   normaliserIdentifiant,
 } from '../domaine/authentification.js';
 import { erreurConflit, erreurIntrouvable, erreurValidation } from '../erreurs.js';
-import { chargerCalculs, soldesDe } from './chargement.js';
 
 /** Sans 0/O, 1/l/I : le gestionnaire recopie ce mot de passe sur un papier. */
 const ALPHABET_MOT_DE_PASSE = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
@@ -54,9 +53,9 @@ const vueProfesseur = (professeur, compte) => ({
 export async function routesProfesseurs(api, { obtenirDepots }) {
   /**
    * Un professeur qui part ne reçoit pas de tranche 2, et son reste de l'année courante (tranche 1
-   * − dépenses) est reversé à la tranche 2 des autres. Le montant est figé ici (champ
-   * `reverse`, journalisé) : une dépense saisie ensuite ne le change plus. Un reste négatif ne
-   * reverse rien. Ses années passées ne bougent pas.
+   * − dépenses) est reversé à la tranche 2 des autres. Seule la marque `parti` est enregistrée
+   * (journalisée) sur la dotation de l'année courante : le montant est recalculé à chaque lecture.
+   * Un reste négatif ne reverse rien. Ses années passées ne bougent pas.
    */
   async function sortirDeLaTranche2(professeurId) {
     const depots = obtenirDepots();
@@ -64,11 +63,9 @@ export async function routesProfesseurs(api, { obtenirDepots }) {
     if (!anneeCourante) return;
     const dotation = await depots.dotations.parProfesseurEtAnnee(professeurId, anneeCourante);
     if (!dotation) return;
-    const solde = soldesDe(await chargerCalculs(depots), professeurId)[anneeCourante];
-    const reste = solde ? solde.restant - solde.tranche2 : 0;
     const champs = {};
     if ((dotation.elevesTranche2 ?? null) !== null) champs.elevesTranche2 = null;
-    if (reste > 0) champs.reverse = reste;
+    if (dotation.parti !== true) champs.parti = true;
     if (Object.keys(champs).length > 0) await depots.dotations.modifier(professeurId, anneeCourante, champs, 'désactivation');
   }
 
@@ -78,8 +75,8 @@ export async function routesProfesseurs(api, { obtenirDepots }) {
     const anneeCourante = (await parametres.lire())?.anneeCourante;
     if (!anneeCourante) return;
     const dotation = await dotations.parProfesseurEtAnnee(professeurId, anneeCourante);
-    if ((dotation?.reverse ?? null) === null) return;
-    await dotations.modifier(professeurId, anneeCourante, { reverse: null }, 'réactivation');
+    if (dotation?.parti !== true) return;
+    await dotations.modifier(professeurId, anneeCourante, { parti: null }, 'réactivation');
   }
 
   async function professeurExistant(id) {

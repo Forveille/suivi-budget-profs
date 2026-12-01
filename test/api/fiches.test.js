@@ -154,7 +154,8 @@ describe('routes de la fiche d’année', () => {
     await remplirTranche1();
     const parti = profs[4];
     await db.collection('professeurs').updateOne({ _id: parti._id }, { $set: { actif: false } });
-    await db.collection('dotations').updateOne({ professeurId: parti._id, annee: '2027' }, { $set: { reverse: 50000 } });
+    await db.collection('dotations').updateOne({ professeurId: parti._id, annee: '2027' }, { $set: { parti: true } });
+    await db.collection('depenses').insertOne({ professeurId: parti._id, annee: '2027', date: '2027-03-01', libelle: 'Achat', montant: 70000, document: null });
     const restants = profs.slice(0, 4);
     const reponse = await appeler('POST', '/api/annees/apercu', {
       annee: '2027',

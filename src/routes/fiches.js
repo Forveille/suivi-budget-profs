@@ -115,12 +115,14 @@ export async function routesFiches(api, { obtenirDepots }) {
       ? { tauxParEleve: existante.tauxParEleve, tauxAdministratif: existante.tauxAdministratif, partTranche1: existante.partTranche1 }
       : await tauxPour(depots, annee);
     const fiche = { _id: annee, elevesEcole, montantAlloueForce, ...taux };
-    // Les restes reversés par des professeurs partis sont figés en base : l'aperçu les reprend.
+    // Les professeurs partis dans l'année sont marqués en base : l'aperçu reprend leur reste à reverser.
+    const depensesAnnee = await depots.depenses.lister({ annee });
     for (const stockee of await depots.dotations.listerParAnnee(annee)) {
-      if ((stockee.reverse ?? 0) <= 0) continue;
+      if (stockee.parti !== true) continue;
+      const depense = depensesAnnee.filter((d) => d.professeurId === stockee.professeurId).reduce((s, d) => s + d.montant, 0);
       const effectif = effectifs.find((e) => e.professeurId === stockee.professeurId);
-      if (effectif) effectif.reverse = stockee.reverse;
-      else effectifs.push({ professeurId: stockee.professeurId, elevesTranche1: stockee.elevesTranche1 ?? null, elevesTranche2: null, reverse: stockee.reverse });
+      if (effectif) Object.assign(effectif, { parti: true, depense });
+      else effectifs.push({ professeurId: stockee.professeurId, elevesTranche1: stockee.elevesTranche1 ?? null, elevesTranche2: null, parti: true, depense });
     }
     const professeurs = await depots.professeurs.lister();
     const repartition = calculerRepartition(fiche, effectifs, professeurs.map((p) => p._id));

@@ -94,8 +94,8 @@ Un exemple, pour une école de 140 élèves :
 4. **Arrivées et départs** : un professeur arrivé en septembre n'a que la tranche 2. **Désactiver** un professeur lui retire sa tranche 2
    de l'année courante (ses années passées ne bougent pas) : elle est repartagée entre les autres. Ce qui lui reste de l'année
    (tranche 1 − dépenses) est **reversé** : il s'ajoute aux 25 % de la tranche 2 et se partage aussi entre les autres
-   (« 1 400,00 € + 150,00 € reversés par … »). La fenêtre de confirmation annonce les deux montants. Le montant reversé est figé
-   à la désactivation.
+   (« 1 400,00 € + 150,00 € reversés par … »). La fenêtre de confirmation annonce les deux montants. Le montant reversé est recalculé
+   à chaque affichage : il suit les effectifs de tranche 1 corrigés après le départ.
    Le réactiver lui rend son reste, mais pas sa tranche 2 : ressaisissez son effectif dans **Administration**.
 5. **Corrections** : dans **Administration**, section **Année et dotations**, tout se corrige à tout moment (élèves de l'école, montant alloué, effectifs),
    sur l'année courante comme sur une année passée. Tous les montants se recalculent.
