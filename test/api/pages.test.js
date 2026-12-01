@@ -843,4 +843,12 @@ describe('menu du gestionnaire : liens parents et enfants', () => {
     assert.match(commun, /direction: 'vertical'/);
     assert.match(commun, /enfants\.some\(/);
   });
+
+  it('should ouvrir un sous-menu au survol et le refermer après un court délai à la sortie', () => {
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    assert.match(commun, /addEventListener\('mouseenter'/);
+    assert.match(commun, /addEventListener\('mouseleave'/);
+    assert.match(commun, /DELAI_FERMETURE_SOUS_MENU_MS = \d+/);
+    assert.match(commun, /\.expanded = true/);
+  });
 });

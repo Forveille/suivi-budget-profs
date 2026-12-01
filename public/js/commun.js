@@ -59,6 +59,26 @@ async function seDeconnecter() {
   }
 }
 
+/** Laisse le temps d'aller du parent à son sous-menu sans qu'il se referme. */
+const DELAI_FERMETURE_SOUS_MENU_MS = 250;
+
+/**
+ * mg-menu-item n'ouvre son sous-menu qu'au clic (ou au clavier) : on l'ouvre aussi au survol.
+ * Le sous-menu est un enfant du parent, donc le survoler ne déclenche pas `mouseleave`.
+ */
+function ouvrirAuSurvol(parent) {
+  let minuteur = null;
+  parent.addEventListener('mouseenter', () => {
+    clearTimeout(minuteur);
+    parent.expanded = true;
+  });
+  parent.addEventListener('mouseleave', () => {
+    minuteur = setTimeout(() => {
+      parent.expanded = false;
+    }, DELAI_FERMETURE_SOUS_MENU_MS);
+  });
+}
+
 /** Menu du gestionnaire : une entrée à `enfants` est un parent sans lien, qui ouvre son sous-menu. */
 export const ENTREES_ADMINISTRATEUR = [
   { page: 'index', href: 'index.html', libelle: 'Accueil' },
@@ -116,6 +136,7 @@ export function afficherNavigation(pageActive, moi) {
     const sousMenu = creer('mg-menu', { direction: 'vertical', label: entree.libelle });
     for (const enfant of entree.enfants) sousMenu.append(item(enfant, enfant.page === pageActive));
     parent.append(sousMenu);
+    ouvrirAuSurvol(parent);
     menu.append(parent);
   }
   document.getElementById('navigation').replaceChildren(menu);
