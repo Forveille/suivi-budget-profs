@@ -83,13 +83,27 @@ describe('pages du front', () => {
     }
   });
 
-  it('l’administration a trois sections h2 sous son h1 unique ; ni elle ni l’amorçage n’ont de <form> natif', () => {
+  it('l’administration a quatre sections h2 sous son h1 unique ; ni elle ni l’amorçage n’ont de <form> natif', () => {
     const source = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
     const titres = [...source.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    assert.deepEqual(titres, ['Professeurs et comptes', 'Année et dotations', 'Nouvelle année']);
+    assert.deepEqual(titres, ['Professeurs et comptes', 'Année et dotations', 'Effectifs par professeur', 'Nouvelle année']);
     for (const page of ['amorcage', 'administration', 'saisie']) {
       assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8'), /<form[\s>]/i, `${page}.html : mg-form, jamais <form>`);
     }
+  });
+
+  it('l’administration replie ses trois premières sections (mg-details ouverts, titre h2 en résumé), pas la nouvelle année', () => {
+    const source = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
+    const repliables = [...source.matchAll(/<mg-details\b([^>]*)>\s*<h2 slot="summary"[^>]*>([^<]+)<\/h2>/g)];
+    assert.deepEqual(repliables.map((m) => m[2]), ['Professeurs et comptes', 'Année et dotations', 'Effectifs par professeur']);
+    for (const [, attributs, titre] of repliables) {
+      assert.match(attributs, /\sexpanded\b/, `${titre} : ouverte à l’arrivée sur la page`);
+      assert.match(attributs, /toggle-opened="Masquer[^"]*"/, `${titre} : libellé pour replier`);
+      assert.match(attributs, /toggle-closed="Afficher[^"]*"/, `${titre} : libellé pour déplier`);
+    }
+    assert.doesNotMatch(source, /<mg-details\b[^>]*>\s*<h2 slot="summary"[^>]*>Nouvelle année/);
+    // Le choix de l'année pilote deux sections : il reste visible quand on les replie.
+    assert.ok(source.indexOf('id="zone-annee"') < source.indexOf('<mg-details'), 'le choix de l’année est au-dessus des sections');
   });
 
   it('sert les scripts du front en JavaScript', async () => {

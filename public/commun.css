@@ -1,8 +1,10 @@
 /* Mise en page seulement : couleurs, espacements et typographie viennent des tokens --mg-b-*.
    Attention : @mgdis/styles fixe le rem à 10 px, donc 10rem = 100 px. */
+/* Fond fleuri : fixé en bas de l'écran, les fleurs restent visibles quelle que soit la longueur de la page. */
 body {
   margin: 0;
-  background: var(--mg-b-color-neutral-10);
+  min-height: 100vh;
+  background: var(--mg-b-color-light) url('fond.png') center bottom / cover no-repeat fixed;
   color: var(--mg-b-color-dark);
 }
 
@@ -28,6 +30,9 @@ body {
   max-width: 112rem;
   margin: 0 auto;
   padding: var(--mg-b-size-24);
+  /* Panneau clair translucide : les champs restent lisibles devant les fleurs. */
+  background: color-mix(in srgb, var(--mg-b-color-light) 88%, transparent);
+  border-radius: var(--mg-b-size-8);
 }
 
 .page--etroite {
@@ -89,6 +94,15 @@ body {
 
 .section > h2 {
   margin-bottom: var(--mg-b-size-16);
+}
+
+/* Section repliable : le titre et « Masquer / Afficher » sur la même ligne. */
+.section > mg-details > h2[slot='summary'] {
+  margin: 0 var(--mg-b-size-16) 0 0;
+}
+
+.section > mg-details > [slot='details'] {
+  padding-top: var(--mg-b-size-16);
 }
 
 .ajout {
