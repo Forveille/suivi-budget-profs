@@ -819,3 +819,28 @@ describe('écran « Administratif » (dépenses de fonctionnement de l’école)
     assert.doesNotMatch(script, /\/api\/(depenses|synthese|professeurs|dotations)/);
   });
 });
+
+describe('menu du gestionnaire : liens parents et enfants', () => {
+  it('should regrouper les pages sous « Professeurs » et « Administration de l’année »', async () => {
+    const { ENTREES_ADMINISTRATEUR } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'commun.js')).href);
+    const plan = ENTREES_ADMINISTRATEUR.map((e) => (e.enfants ? [e.libelle, e.enfants.map((x) => [x.libelle, x.href])] : [e.libelle, e.href]));
+    assert.deepEqual(plan, [
+      ['Accueil', 'index.html'],
+      ['Professeurs', [['Saisir une dépense', 'saisie.html'], ['Vue d’ensemble', 'vue-ensemble.html']]],
+      ['Administratif', 'administratif.html'],
+      ['Administration de l’année', [
+        ['Paramétrer les profs et l’année', 'administration.html'],
+        ['Tranche 2 de l’année en cours', 'tranche2.html'],
+        ['Création de la nouvelle année', 'cloture.html'],
+      ]],
+      ['Mot de passe', 'mot-de-passe.html'],
+    ]);
+    for (const parent of ENTREES_ADMINISTRATEUR.filter((e) => e.enfants)) assert.equal(parent.href, undefined, `${parent.libelle} n’est pas un lien`);
+  });
+
+  it('should marquer actif le parent de la page ouverte et construire un sous-menu vertical', () => {
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    assert.match(commun, /direction: 'vertical'/);
+    assert.match(commun, /enfants\.some\(/);
+  });
+});
