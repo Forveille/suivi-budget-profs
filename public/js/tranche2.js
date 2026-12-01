@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { lireEffectif } from './calculs.js';
+import { libelleEnveloppe2, libellesMotif, lireEffectif, motifExige } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('tranche2', moi);
@@ -32,6 +32,26 @@ function lireEffectifs() {
   });
 }
 
+/**
+ * Le motif s'affiche obligatoire (astérisque) dès qu'un effectif de septembre déjà enregistré change,
+ * comme l'exige le serveur ; une saisie illisible compte comme un changement.
+ */
+function actualiserMotif() {
+  const exige = lignesActives().some((ligne) => {
+    try {
+      const saisi = lireEffectif(lireValeur(controles.get(ligne.professeurId).champ));
+      return motifExige({ elevesTranche2: ligne.elevesTranche2 }, { elevesTranche2: saisi });
+    } catch {
+      return true;
+    }
+  });
+  if (exige) champMotif.setAttribute('required', '');
+  else champMotif.removeAttribute('required');
+  const { label, aide } = libellesMotif(exige, 'Demandé seulement si un effectif de septembre déjà enregistré change.');
+  champMotif.setAttribute('label', label);
+  champMotif.setAttribute('help-text', aide);
+}
+
 // ---------------------------------------------------------------- Aperçu (calculé par le serveur, jamais ici)
 
 function dessinerApercu(apercu) {
@@ -39,7 +59,7 @@ function dessinerApercu(apercu) {
   par('apercu-annee').replaceChildren(creer(
     'p',
     {},
-    `Enveloppe de la tranche 2 : ${euros(apercu.enveloppe2)}, partagée entre ${apercu.elevesTranche2Total} élèves. Total versé : ${euros(total)}.`,
+    `Enveloppe de la tranche 2 : ${libelleEnveloppe2(apercu.enveloppe2, apercu.reversements)}, partagée entre ${apercu.elevesTranche2Total} élèves. Total versé : ${euros(total)}.`,
   ));
   for (const { professeurId, part2 } of apercu.lignes) {
     const controle = controles.get(professeurId);
@@ -90,6 +110,7 @@ function ligneProfesseur(ligne) {
   // Les effectifs changent peu d'une tranche à l'autre : on part de ceux de janvier.
   champ.value = ligne.elevesTranche2 ?? ligne.elevesTranche1;
   champ.addEventListener('value-change', programmerApercu);
+  champ.addEventListener('value-change', actualiserMotif);
   const apercu = creer('span', {}, '—');
   controles.set(ligne.professeurId, { champ, apercu });
 
@@ -118,6 +139,7 @@ function dessiner() {
   conteneur.append(table);
   par('table-tranche2').replaceChildren(conteneur);
   champMotif.value = '';
+  actualiserMotif();
   actualiserApercu();
 }
 
@@ -139,7 +161,7 @@ formulaire.addEventListener('form-submit', async () => {
   envoiEnCours = true;
   try {
     vue = await appel('PUT', `/api/annees/${encodeURIComponent(vue.annee)}/tranche2`, corps);
-    afficherMessage(`Tranche 2 de ${vue.annee} enregistrée : ${euros(vue.enveloppe2)} répartis.`, 'success');
+    afficherMessage(`Tranche 2 de ${vue.annee} enregistrée : ${euros(vue.enveloppe2Totale)} répartis.`, 'success');
     dessiner();
   } catch (erreur) {
     afficherErreur(erreur.message);

@@ -3,7 +3,7 @@
 Cet outil sert à suivre, année civile par année civile (janvier à décembre), l'enveloppe de chaque professeur.
 La dotation de chacun est calculée à partir des effectifs et versée en deux tranches (janvier et septembre).
 Le gestionnaire enregistre les factures de chaque professeur, avec leur justificatif (fichier), contre cette enveloppe annuelle ;
-en décembre, il crée l'année suivante en choisissant, professeur par professeur, ce qui est reporté.
+en décembre, il crée l'année suivante. Chaque année est indépendante : ce qui n'est pas dépensé ne passe pas à l'année suivante.
 Chaque professeur peut se connecter pour consulter son propre solde, en lecture seule.
 
 > **Cette version n'est pas prête pour le réseau.** Elle ne fonctionne que sur la machine où elle tourne.
@@ -80,21 +80,28 @@ Un exemple, pour une école de 140 élèves :
   Le partage est exact au centime : la somme des parts est toujours égale à l'enveloppe (les centimes restants vont aux plus forts restes).
 - Le **montant alloué** est calculé, mais modifiable : l'administratif reste élèves × 12,50 €, c'est la somme à partager qui change. Videz le champ pour revenir au calcul.
 - **Aucun montant de professeur ne se saisit** : tout découle des effectifs. Les deux tranches forment une seule enveloppe annuelle, dont on retire les factures de l'année.
-- Toute modification d'une valeur déjà saisie (élèves, montant alloué, report) demande un motif, conservé dans l'historique.
+- Toute modification d'une valeur déjà saisie (élèves, montant alloué, effectifs) demande un motif, conservé dans l'historique.
 
 ## Le déroulé d'une année
 
 1. **Décembre — créer l'année suivante** : menu **Nouvelle année**. Saisissez le nombre d'élèves de l'école, éventuellement le montant alloué,
-   puis, pour chaque professeur actif, ses élèves de janvier et le report (ou non) de son restant. L'aperçu du partage s'affiche en direct.
+   puis, pour chaque professeur actif, ses élèves de janvier. L'aperçu du partage s'affiche en direct.
    La validation crée l'année et en fait l'année courante.
 2. **Toute l'année** : saisissez les factures (**Saisir une dépense**).
+   Les fournitures de l'école (papier de photocopieuse, crayons, livrets…) se saisissent à part, dans le menu **Administratif** :
+   elles s'imputent sur le budget administratif de l'année (élèves de l'école en janvier × 12,50 €, soit 1 750,00 € pour 140 élèves).
+   La page montre le budget, le dépensé et le reste, et la liste des dépenses à corriger ou supprimer. Ce budget ne touche jamais
+   à l'argent des professeurs : leurs soldes, la vue d'ensemble et la tranche 2 l'ignorent.
 3. **Septembre — la tranche 2** : ajoutez ou désactivez d'abord les professeurs qui arrivent ou partent, puis ouvrez le menu **Tranche 2**.
    Les effectifs y sont préremplis avec ceux de janvier ; corrigez-les si besoin, vérifiez l'aperçu, puis **Valider la tranche 2**.
    Tant que cette validation n'est pas faite, les professeurs voient « Tranche 2 : en septembre ».
 4. **Arrivées et départs** : un professeur arrivé en septembre n'a que la tranche 2. **Désactiver** un professeur lui retire sa tranche 2
-   de l'année courante (sa tranche 1 et ses années passées ne bougent pas) : elle est repartagée entre les autres, et la fenêtre de confirmation l'annonce.
-   Le réactiver ne lui rend pas sa tranche 2 : ressaisissez son effectif dans **Administration**.
-5. **Corrections** : dans **Administration**, section **Année et dotations**, tout se corrige à tout moment (élèves de l'école, montant alloué, effectifs, report),
+   de l'année courante (ses années passées ne bougent pas) : elle est repartagée entre les autres. Ce qui lui reste de l'année
+   (tranche 1 − dépenses) est **reversé** : il s'ajoute aux 25 % de la tranche 2 et se partage aussi entre les autres
+   (« 1 400,00 € + 150,00 € reversés par … »). La fenêtre de confirmation annonce les deux montants. Le montant reversé est recalculé
+   à chaque affichage : il suit les effectifs de tranche 1 corrigés après le départ.
+   Le réactiver lui rend son reste, mais pas sa tranche 2 : ressaisissez son effectif dans **Administration**.
+5. **Corrections** : dans **Administration**, section **Année et dotations**, tout se corrige à tout moment (élèves de l'école, montant alloué, effectifs),
    sur l'année courante comme sur une année passée. Tous les montants se recalculent.
 
 ## Passer à l'année civile (une seule fois)

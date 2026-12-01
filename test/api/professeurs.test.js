@@ -213,18 +213,78 @@ describe('routes professeurs et comptes', () => {
       await appeler('PUT', '/api/parametres', { anneeCourante: '2027' });
     });
 
-    it('désactiver un professeur repartage sa tranche 2 entre les autres, sans toucher sa tranche 1 ni ses années passées', async () => {
+    const depenser = (professeurId, montant, date = '2027-06-01') =>
+      db.collection('depenses').insertOne({ professeurId, annee: '2027', date, libelle: 'Achat', montant, document: null });
+    const partsDesAutres = (vue, id) => vue.lignes.filter((l) => l.professeurId !== id).reduce((s, l) => s + l.part2, 0);
+    const restantDe = async (id) => (await appeler('GET', '/api/synthese?annee=2027')).json().lignes.find((l) => l.professeurId === id).restant;
+
+    it('désactiver un professeur repartage sa tranche 2 et son reste entre les autres, sans toucher sa tranche 1 ni ses années passées', async () => {
       const e = profs[4];
       assert.equal((await appeler('PUT', `/api/professeurs/${e._id}`, { actif: false })).statusCode, 200);
       const vue = (await appeler('GET', '/api/annees/2027')).json();
       const ligneE = vue.lignes.find((l) => l.professeurId === e._id);
       assert.equal(ligneE.part2, 0);
       assert.equal(ligneE.part1, 120000);
-      assert.equal(vue.lignes.filter((l) => l.professeurId !== e._id).reduce((s, l) => s + l.part2, 0), 140000);
+      assert.equal(partsDesAutres(vue, e._id), 140000 + 120000, 'les 25 % plus sa tranche 1 non dépensée');
       const dotation2027 = await db.collection('dotations').findOne({ professeurId: e._id, annee: '2027' });
       assert.equal(dotation2027.elevesTranche2, null);
-      assert.deepEqual(dotation2027.modifications.map((m) => [m.champ, m.ancienneValeur, m.nouvelleValeur, m.motif]), [['elevesTranche2', 40, null, 'désactivation']]);
+      assert.deepEqual(dotation2027.modifications.map((m) => [m.champ, m.ancienneValeur, m.nouvelleValeur, m.motif]), [['elevesTranche2', 40, null, 'désactivation'], ['parti', null, true, 'désactivation']]);
       assert.equal((await db.collection('dotations').findOne({ professeurId: e._id, annee: '2026' })).elevesTranche2, 40);
+    });
+
+    it('le reste (tranche 1 − dépenses) est recalculé : une dépense tardive le diminue, le professeur parti reste à 0', async () => {
+      const e = profs[4];
+      await depenser(e._id, 30000);
+      await appeler('PUT', `/api/professeurs/${e._id}`, { actif: false });
+      let vue = (await appeler('GET', '/api/annees/2027')).json();
+      assert.equal(vue.enveloppe2, 140000);
+      assert.equal(vue.reverse, 90000);
+      assert.equal(vue.enveloppe2Totale, 230000);
+      assert.deepEqual(vue.reversements, [{ professeurId: e._id, nom: 'E', prenom: 'Prof', montant: 90000 }]);
+      assert.equal(partsDesAutres(vue, e._id), 230000);
+      assert.equal(await restantDe(e._id), 0);
+      // Sa dotation ne compte que ce qu'il a gardé : le total redevient l'argent à partager.
+      assert.equal(vue.lignes.find((l) => l.professeurId === e._id).dotation, 30000);
+      assert.equal(vue.lignes.reduce((s, l) => s + l.dotation, 0), vue.aPartager);
+      const synthese = (await appeler('GET', '/api/synthese?annee=2027')).json();
+      assert.equal(synthese.totaux.dotation, synthese.repartition.aPartager);
+
+      await depenser(e._id, 2000, '2027-10-15');
+      vue = (await appeler('GET', '/api/annees/2027')).json();
+      assert.equal(vue.reverse, 88000, 'recalculé');
+      assert.equal(partsDesAutres(vue, e._id), 228000);
+      assert.equal(await restantDe(e._id), 0);
+    });
+
+    it('le reste d’un professeur parti suit les effectifs de tranche 1 saisis après son départ', async () => {
+      const e = profs[4];
+      await appeler('PUT', `/api/professeurs/${e._id}`, { actif: false });
+      await db.collection('dotations').updateOne({ professeurId: e._id, annee: '2027' }, { $set: { elevesTranche1: 20 } });
+      const vue = (await appeler('GET', '/api/annees/2027')).json();
+      const tranche1 = vue.lignes.find((l) => l.professeurId === e._id).part1;
+      assert.equal(vue.reverse, tranche1);
+      assert.equal(vue.lignes.reduce((s, l) => s + l.dotation, 0), vue.aPartager, 'le total tombe toujours juste');
+    });
+
+    it('un professeur parti en dépassement ne reverse rien', async () => {
+      const e = profs[4];
+      await depenser(e._id, 130000);
+      await appeler('PUT', `/api/professeurs/${e._id}`, { actif: false });
+      const vue = (await appeler('GET', '/api/annees/2027')).json();
+      assert.equal(vue.reverse, 0);
+      assert.equal(partsDesAutres(vue, e._id), 140000);
+      assert.equal(await restantDe(e._id), -10000);
+    });
+
+    it('réactivé, le professeur retrouve son reste (journalisé)', async () => {
+      const e = profs[4];
+      await appeler('PUT', `/api/professeurs/${e._id}`, { actif: false });
+      await appeler('PUT', `/api/professeurs/${e._id}`, { actif: true });
+      const dotation = await db.collection('dotations').findOne({ professeurId: e._id, annee: '2027' });
+      assert.equal(dotation.parti, null);
+      assert.deepEqual(dotation.modifications.at(-1).champ, 'parti');
+      assert.equal(dotation.modifications.at(-1).motif, 'réactivation');
+      assert.equal(await restantDe(e._id), 120000);
     });
 
     it('réactiver un professeur ne lui rend pas sa tranche 2', async () => {

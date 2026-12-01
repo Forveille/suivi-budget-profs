@@ -48,13 +48,52 @@ export function libelleTranche2(etat, montant) {
   return LIBELLES_TRANCHE2[etat] ?? `${enEuros(montant)} €`;
 }
 
-/** L'effet d'une désactivation sur la tranche 2, annoncé avant confirmation ; `null` s'il n'en a pas. */
-export function phraseDesactivation(part2, autres) {
-  if (!part2) return null;
-  const montant = `${enEuros(part2)} €`;
-  return autres === 1
-    ? `Sa tranche 2 de ${montant} sera reversée à l’autre professeur.`
-    : `Sa tranche 2 de ${montant} sera repartagée entre les ${autres} autres professeurs.`;
+/**
+ * Le motif est-il obligatoire ? Même règle que le serveur : seulement si une valeur déjà saisie
+ * (non nulle) change ; remplir une valeur vide n'en demande pas. Seuls les champs de `saisie` comptent.
+ * @param {Record<string, unknown>} enregistre valeurs enregistrées
+ * @param {Record<string, unknown>} saisie valeurs saisies
+ */
+export function motifExige(enregistre, saisie) {
+  return Object.entries(saisie).some(([champ, valeur]) => (enregistre[champ] ?? null) !== null && enregistre[champ] !== valeur);
+}
+
+/**
+ * Libellé et aide du champ « Motif », selon qu'il est obligatoire : dans un mg-form à un seul champ,
+ * mg-components n'affiche pas d'astérisque, l'obligation doit donc se lire sur le champ lui-même.
+ */
+export function libellesMotif(exige, aideParDefaut) {
+  return exige
+    ? { label: 'Motif (obligatoire)', aide: 'Une valeur déjà saisie a changé : indiquez pourquoi.' }
+    : { label: 'Motif', aide: aideParDefaut };
+}
+
+/**
+ * L'effet d'une désactivation, annoncé avant confirmation : sa tranche 2 et son reste de l'année
+ * rejoignent la tranche 2 des autres. `null` s'il n'a ni l'un ni l'autre.
+ * @param {number} part2 sa part de tranche 2 (centimes)
+ * @param {number} reste ce qui lui reste hors tranche 2 (centimes, jamais négatif)
+ * @param {number} autres professeurs actifs qui ont déjà une tranche 2
+ */
+export function phraseDesactivation(part2, reste, autres) {
+  const sujets = [];
+  if (part2) sujets.push(`sa tranche 2 de ${enEuros(part2)} €`);
+  if (reste) sujets.push(`son reste de ${enEuros(reste)} €`);
+  if (sujets.length === 0) return null;
+  const sujet = sujets.join(' et ');
+  const debut = sujet[0].toUpperCase() + sujet.slice(1);
+  // Accord : « tranche » au féminin, « reste » au masculin, les deux ensemble au pluriel.
+  const accord = sujets.length === 2 ? 's' : part2 ? 'e' : '';
+  const verbe = sujets.length === 2 ? 'seront' : 'sera';
+  if (autres === 0) return `${debut} ${verbe} ajouté${accord} à la tranche 2, partagée en septembre entre les professeurs actifs.`;
+  if (autres === 1) return `${debut} ${verbe} reversé${accord} à l’autre professeur.`;
+  return `${debut} ${verbe} repartagé${accord} entre les ${autres} autres professeurs.`;
+}
+
+/** « 1 400,00 € + 150,00 € reversés par Paul Durand » : les 25 %, puis chaque reste d'un professeur parti. */
+export function libelleEnveloppe2(enveloppe2, reversements) {
+  const ajouts = reversements.map(({ prenom, nom, montant }) => ` + ${enEuros(montant)} € reversés par ${prenom} ${nom}`);
+  return `${enEuros(enveloppe2)} €${ajouts.join('')}`;
 }
 
 // ---------------------------------------------------------------- Écran de saisie d'une dépense
@@ -70,10 +109,13 @@ export function sansDotation(ligne) {
   return !ligne || ligne.dotation === 0;
 }
 
-/** « 542,30 € dont 42,30 € reportés » ; la part reportée n'est dite que lorsqu'elle existe. */
-export function decrireDotation({ dotation, report }) {
+/**
+ * « 600,00 € (750,00 € dont 150,00 € reversés à la tranche 2) » : la dotation d'un professeur parti
+ * ne compte que ce qu'il a gardé ; le détail n'est dit que s'il a reversé quelque chose.
+ */
+export function decrireDotation({ dotation, reverse = 0 }) {
   const total = `${enEuros(dotation)} €`;
-  return report === 0 ? total : `${total} dont ${enEuros(report)} € reportés`;
+  return reverse ? `${total} (${enEuros(dotation + reverse)} € dont ${enEuros(reverse)} € reversés à la tranche 2)` : total;
 }
 
 /** Le montant saisi (en euros) dépasse-t-il le restant (en centimes) ? Une saisie vide ou illisible n'avertit pas. */
@@ -91,11 +133,6 @@ export function depasseLeRestant(saisie, restant) {
 /** L'année n'est pas la courante : corriger là, c'est corriger le passé. Sans année courante connue, rien à signaler. */
 export function horsAnneeCourante(annee, anneeCourante) {
   return Boolean(anneeCourante) && annee !== anneeCourante;
-}
-
-/** Une écriture sur une autre année que la courante (d'origine ou de destination) recalcule les reports suivants. */
-export function reportPeutChanger(anneeCourante, ...annees) {
-  return annees.some((annee) => horsAnneeCourante(annee, anneeCourante));
 }
 
 /**
@@ -131,9 +168,8 @@ const nomDe = ({ prenom, nom }) => `${prenom} ${nom}`;
 
 /**
  * Les choix de `POST /api/annees/cloture` : une entrée par professeur affiché, effectif vide compris.
- * `reportActif` est le choix de la case, jamais un reliquat : le report est recalculé côté serveur.
  * @param {{ professeurId: string, nom: string, prenom: string }[]} lignes
- * @param {Record<string, { eleves: string, reportActif?: boolean }>} saisies par identifiant de professeur
+ * @param {Record<string, { eleves: string }>} saisies par identifiant de professeur
  */
 export function construireChoix(lignes, saisies) {
   return lignes.map((ligne) => {
@@ -144,7 +180,7 @@ export function construireChoix(lignes, saisies) {
     } catch {
       throw new Error(`Le nombre d’élèves de ${nomDe(ligne)} est illisible : saisissez un nombre entier.`);
     }
-    return { professeurId: ligne.professeurId, elevesTranche1, reportActif: saisie?.reportActif === true };
+    return { professeurId: ligne.professeurId, elevesTranche1 };
   });
 }
 

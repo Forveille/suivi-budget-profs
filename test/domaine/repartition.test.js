@@ -77,3 +77,41 @@ test('montant forcé sous l’administratif : refus', () => {
     (e) => e.statut === 400 && /ne couvre pas l’administratif \(1 750,00 €\)/.test(e.message) && e.details.champ === 'montantAlloueForce',
   );
 });
+
+test('le reste d’un professeur parti (sa tranche 1 − ses dépenses) s’ajoute à l’enveloppe 2 et se partage entre les autres', () => {
+  const sortant = { ...dot('e', 40, null), parti: true, depense: 105000 };
+  const r = calculerRepartition(fiche(140), [dot('a', 25, 23), dot('b', 25, 27), dot('c', 25, 29), dot('d', 25, 25), sortant], ordre);
+  assert.equal(r.enveloppe2, 140000, 'les 25 % ne changent pas');
+  assert.equal(r.reverse, 15000);
+  assert.equal(r.enveloppe2Totale, 155000);
+  assert.deepEqual(r.reversements, [{ professeurId: 'e', montant: 15000 }]);
+  assert.equal(parts(r, 'part2').reduce((a, b) => a + b, 0), 155000, 'au centime près');
+  assert.equal(r.parts.get('e').part2, 0);
+  assert.equal(r.parts.get('e').part1, 120000, 'sa tranche 1 ne bouge pas');
+});
+
+test('le reste reversé suit les effectifs de tranche 1 saisis après le départ', () => {
+  const sortant = { ...dot('e', 40, null), parti: true, depense: 0 };
+  const avant = calculerRepartition(fiche(140), [dot('a', 25, 25), dot('b', 25, 25), dot('c', 25, 25), dot('d', 25, 25), sortant], ordre);
+  assert.equal(avant.reverse, 120000);
+  const apres = calculerRepartition(fiche(140), [dot('a', 50, 25), dot('b', 25, 25), dot('c', 25, 25), dot('d', 25, 25), sortant], ordre);
+  assert.equal(apres.reverse, apres.parts.get('e').part1, 'toute sa tranche 1, recalculée');
+  assert.equal(apres.enveloppe2Totale, 140000 + apres.parts.get('e').part1);
+});
+
+test('un professeur parti en dépassement ne reverse rien ; un professeur présent jamais', () => {
+  const r = calculerRepartition(fiche(140), [{ ...dot('a', 25, null), parti: true, depense: 300000 }, { ...dot('b', 25, 25), depense: 0 }], ordre);
+  assert.equal(r.reverse, 0);
+  assert.deepEqual(r.reversements, []);
+  assert.equal(r.enveloppe2Totale, 140000);
+});
+
+test('sans reversement, l’enveloppe 2 totale vaut les 25 % ; fiche incomplète : rien à reverser, null', () => {
+  const r = calculerRepartition(fiche(140), [dot('a', 25, 23)], ordre);
+  assert.equal(r.reverse, 0);
+  assert.equal(r.enveloppe2Totale, 140000);
+  assert.deepEqual(r.reversements, []);
+  const vide = calculerRepartition(null, [{ ...dot('a', 25), parti: true, depense: 0 }], ordre);
+  assert.equal(vide.reverse, 0);
+  assert.equal(vide.enveloppe2Totale, null);
+});

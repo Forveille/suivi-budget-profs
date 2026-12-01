@@ -42,13 +42,13 @@ describe('route de clôture d’année', () => {
   const ficherSimple = () => db.collection('annees').insertOne({
     _id: '2026', elevesEcole: 100, montantAlloueForce: null, tauxParEleve: 1000, tauxAdministratif: 0, partTranche1: 100, modifications: [],
   });
-  const doter = (professeur, annee, elevesTranche1, reportActif = false) =>
-    dotations.enregistrer({ professeurId: professeur._id, annee, elevesTranche1, elevesTranche2: null, reportActif });
+  const doter = (professeur, annee, elevesTranche1) =>
+    dotations.enregistrer({ professeurId: professeur._id, annee, elevesTranche1, elevesTranche2: null });
   const ECOLE = { elevesEcole: 140, montantAlloueForce: null };
   const depenser = (professeur, annee, montant) =>
     depenses.creer({ professeurId: professeur._id, annee, date: '2026-10-02', libelle: 'Achat', montant, document: null });
 
-  it('GET /api/annees/cloture propose chaque professeur actif avec son restant', async () => {
+  it('GET /api/annees/cloture propose chaque professeur actif avec son effectif de janvier', async () => {
     const durand = await creerProfesseur('Durand');
     const martin = await creerProfesseur('Martin', 'Paul');
     const ancien = await creerProfesseur('Ancien', 'Zoé', false);
@@ -65,10 +65,10 @@ describe('route de clôture d’année', () => {
     assert.equal(corps.anneeCible, '2027');
     assert.equal(corps.elevesEcolePropose, 100);
     assert.deepEqual(
-      corps.lignes.map(({ nom, restant, elevesTranche1Propose }) => ({ nom, restant, elevesTranche1Propose })),
+      corps.lignes.map(({ nom, elevesTranche1Propose }) => ({ nom, elevesTranche1Propose })),
       [
-        { nom: 'Durand', restant: 37500, elevesTranche1Propose: 50 },
-        { nom: 'Martin', restant: 30000, elevesTranche1Propose: 30 },
+        { nom: 'Durand', elevesTranche1Propose: 50 },
+        { nom: 'Martin', elevesTranche1Propose: 30 },
       ],
     );
     assert.equal(corps.lignes[0].professeurId, durand._id);
@@ -114,8 +114,8 @@ describe('route de clôture d’année', () => {
       anneeCible: '2027',
       ...ECOLE,
       choix: [
-        { professeurId: durand._id, elevesTranche1: 100, reportActif: true },
-        { professeurId: martin._id, elevesTranche1: 40, reportActif: false },
+        { professeurId: durand._id, elevesTranche1: 100 },
+        { professeurId: martin._id, elevesTranche1: 40 },
       ],
     });
     assert.equal(reponse.statusCode, 200);
@@ -126,12 +126,13 @@ describe('route de clôture d’année', () => {
 
     const creees = await dotations.listerParAnnee('2027');
     assert.deepEqual(
-      creees.map(({ professeurId, elevesTranche1, elevesTranche2, reportActif }) => ({ professeurId, elevesTranche1, elevesTranche2, reportActif })).sort((a, b) => b.elevesTranche1 - a.elevesTranche1),
+      creees.map(({ professeurId, elevesTranche1, elevesTranche2 }) => ({ professeurId, elevesTranche1, elevesTranche2 })).sort((a, b) => b.elevesTranche1 - a.elevesTranche1),
       [
-        { professeurId: durand._id, elevesTranche1: 100, elevesTranche2: null, reportActif: true },
-        { professeurId: martin._id, elevesTranche1: 40, elevesTranche2: null, reportActif: false },
+        { professeurId: durand._id, elevesTranche1: 100, elevesTranche2: null },
+        { professeurId: martin._id, elevesTranche1: 40, elevesTranche2: null },
       ],
     );
+    assert.ok(creees.every((dotation) => !('reportActif' in dotation)), 'aucun choix de report n’est stocké');
     const vue = (await app.inject({ method: 'GET', url: '/api/annees/2027', headers: { cookie } })).json();
     assert.deepEqual(vue.lignes.filter((l) => l.aUneDotation).map((l) => l.part1), [300000, 120000]);
     assert.equal((await dotations.listerParAnnee('2026')).length, 3, 'l’année source n’est pas touchée');
@@ -139,13 +140,13 @@ describe('route de clôture d’année', () => {
 
   it('POST /api/annees/cloture fonctionne même sans fiche pour l’année source', async () => {
     const durand = await creerProfesseur('Durand');
-    const reponse = await cloturer({ anneeSource: '2026', anneeCible: '2027', ...ECOLE, choix: [{ professeurId: durand._id, elevesTranche1: 140, reportActif: true }] });
+    const reponse = await cloturer({ anneeSource: '2026', anneeCible: '2027', ...ECOLE, choix: [{ professeurId: durand._id, elevesTranche1: 140 }] });
     assert.equal(reponse.statusCode, 200);
   });
 
   it('POST /api/annees/cloture refuse un montant alloué sous l’administratif, sans rien écrire', async () => {
     const durand = await creerProfesseur('Durand');
-    const reponse = await cloturer({ anneeSource: '2026', anneeCible: '2027', elevesEcole: 140, montantAlloueForce: 1000, choix: [{ professeurId: durand._id, elevesTranche1: 140, reportActif: false }] });
+    const reponse = await cloturer({ anneeSource: '2026', anneeCible: '2027', elevesEcole: 140, montantAlloueForce: 1000, choix: [{ professeurId: durand._id, elevesTranche1: 140 }] });
     assert.equal(reponse.statusCode, 400);
     assert.equal(await db.collection('annees').countDocuments(), 0);
     assert.equal(await db.collection('dotations').countDocuments(), 0);
@@ -160,42 +161,10 @@ describe('route de clôture d’année', () => {
       anneeSource: '2026',
       anneeCible: '2027',
       ...ECOLE,
-      choix: [{ professeurId: durand._id, elevesTranche1: 10, reportActif: false }],
+      choix: [{ professeurId: durand._id, elevesTranche1: 10 }],
     });
     const creees = await dotations.listerParAnnee('2027');
     assert.deepEqual(creees.map((d) => d.professeurId), [durand._id]);
-  });
-
-  it('POST /api/annees/cloture stocke reportActif, pas un montant figé', async () => {
-    const durand = await creerProfesseur('Durand');
-    await ficherSimple();
-    await doter(durand, '2026', 50);
-    const depense = await depenser(durand, '2026', 10000);
-
-    // 2027 reprend les taux de 2026 (10 € par élève, ni administratif ni tranche 2) : 10 élèves = 100 € de tranche 1.
-    const reponse = await cloturer({
-      anneeSource: '2026',
-      anneeCible: '2027',
-      elevesEcole: 10,
-      montantAlloueForce: null,
-      choix: [{ professeurId: durand._id, elevesTranche1: 10, reportActif: true }],
-    });
-    assert.equal(reponse.statusCode, 200);
-    const [stockee] = await dotations.listerParAnnee('2027');
-    assert.equal(stockee.reportActif, true);
-    assert.equal('report' in stockee, false, 'aucun montant de report n’est stocké');
-
-    let ligne = (await lireSynthese('2027')).lignes[0];
-    // Seul professeur doté en 2026, Durand y reçoit toute la tranche 1 (1 000 €) : restant 900 €.
-    assert.equal(ligne.report, 90000);
-    assert.equal(ligne.dotation, 100000);
-
-    // Correction d’une dépense de l’année source : la dotation de l’année cible suit.
-    await depenses.modifier(depense._id, { montant: 25000 });
-    ligne = (await lireSynthese('2027')).lignes[0];
-    assert.equal(ligne.report, 75000);
-    assert.equal(ligne.dotation, 85000);
-    assert.equal(ligne.restant, 85000);
   });
 
   it('POST /api/annees/cloture rejouée sur la même année rend 409', async () => {
@@ -205,7 +174,7 @@ describe('route de clôture d’année', () => {
       anneeSource: '2026',
       anneeCible: '2027',
       ...ECOLE,
-      choix: [{ professeurId: durand._id, elevesTranche1: 10, reportActif: false }],
+      choix: [{ professeurId: durand._id, elevesTranche1: 10 }],
     };
     assert.equal((await cloturer(corps)).statusCode, 200);
     const rejeu = await cloturer({ ...corps, choix: [{ ...corps.choix[0], elevesTranche1: 99 }] });
@@ -219,7 +188,7 @@ describe('route de clôture d’année', () => {
   it('POST /api/annees/cloture refuse une année cible qui n’est pas la suivante', async () => {
     const durand = await creerProfesseur('Durand');
     await parametres.ecrire({ anneeCourante: '2026' });
-    const choix = [{ professeurId: durand._id, elevesTranche1: 10, reportActif: false }];
+    const choix = [{ professeurId: durand._id, elevesTranche1: 10 }];
     for (const anneeCible of ['2028', '2026', '2025', undefined, 'n’importe quoi']) {
       const reponse = await cloturer({ anneeSource: '2026', anneeCible, ...ECOLE, choix });
       assert.equal(reponse.statusCode, 400, String(anneeCible));
@@ -237,8 +206,8 @@ describe('route de clôture d’année', () => {
       anneeCible: '2027',
       ...ECOLE,
       choix: [
-        { professeurId: durand._id, elevesTranche1: 10, reportActif: false },
-        { professeurId: inconnu, elevesTranche1: 10, reportActif: false },
+        { professeurId: durand._id, elevesTranche1: 10 },
+        { professeurId: inconnu, elevesTranche1: 10 },
       ],
     });
     assert.equal(reponse.statusCode, 400);
@@ -254,14 +223,14 @@ describe('route de clôture d’année', () => {
       anneeSource: '2026',
       anneeCible: '2027',
       ...ECOLE,
-      choix: [{ professeurId: ancien._id, elevesTranche1: 10, reportActif: false }],
+      choix: [{ professeurId: ancien._id, elevesTranche1: 10 }],
     });
     assert.equal(reponse.statusCode, 200);
   });
 
   it('POST /api/annees/cloture refuse un élément de choix qui n’est pas un objet, sans rien écrire', async () => {
     const durand = await creerProfesseur('Durand');
-    const valide = { professeurId: durand._id, elevesTranche1: 10, reportActif: false };
+    const valide = { professeurId: durand._id, elevesTranche1: 10 };
     for (const choix of [[null], ['texte'], [42], [valide, null], [[]]]) {
       const reponse = await cloturer({ anneeSource: '2026', anneeCible: '2027', ...ECOLE, choix });
       assert.equal(reponse.statusCode, 400, JSON.stringify(choix));
@@ -277,10 +246,9 @@ describe('route de clôture d’année', () => {
     const invalides = [
       undefined,
       'non',
-      [{ professeurId: durand._id, elevesTranche1: 12.5, reportActif: false }],
-      [{ professeurId: durand._id, elevesTranche1: -1, reportActif: false }],
-      [{ professeurId: durand._id, elevesTranche1: 10, reportActif: 'oui' }],
-      [{ professeurId: durand._id, elevesTranche1: 10, reportActif: true }, { professeurId: durand._id, elevesTranche1: 10, reportActif: true }],
+      [{ professeurId: durand._id, elevesTranche1: 12.5 }],
+      [{ professeurId: durand._id, elevesTranche1: -1 }],
+      [{ professeurId: durand._id, elevesTranche1: 10 }, { professeurId: durand._id, elevesTranche1: 10 }],
     ];
     for (const choix of invalides) {
       assert.equal((await cloturer({ ...base, choix })).statusCode, 400, JSON.stringify(choix));

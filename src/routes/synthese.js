@@ -2,12 +2,15 @@ import { estAnneeValide } from '../domaine/annees.js';
 import { calculerRepartition } from '../domaine/repartition.js';
 import { erreurValidation } from '../erreurs.js';
 import { chargerCalculs, soldesDe } from './chargement.js';
+import { vueReversements } from './fiches.js';
 
-const SOLDE_VIDE = { tranche1: 0, tranche2: 0, report: 0, dotation: 0, depense: 0, restant: 0 };
+const SOLDE_VIDE = { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, reverse: 0, restant: 0 };
 
 /** Le détail du calcul de l'année, sans aucune part individuelle. */
-const vueRepartition = ({ complete, montantAlloue, administratif, aPartager, enveloppe1, enveloppe2, tranche2Repartie }) =>
-  ({ complete, montantAlloue, administratif, aPartager, enveloppe1, enveloppe2, tranche2Repartie });
+const vueRepartition = (repartition, professeurs) => {
+  const { complete, montantAlloue, administratif, aPartager, enveloppe1, enveloppe2, reverse, enveloppe2Totale, tranche2Repartie } = repartition;
+  return { complete, montantAlloue, administratif, aPartager, enveloppe1, enveloppe2, reverse, reversements: vueReversements(repartition, professeurs), enveloppe2Totale, tranche2Repartie };
+};
 
 /** Regroupe des éléments par identifiant de professeur. */
 function parProfesseur(elements) {
@@ -47,11 +50,10 @@ export async function routesSynthese(api, { obtenirDepots }) {
       throw erreurValidation('Le paramètre « annee » doit avoir la forme « 2026 ».', { champ: 'annee' });
     }
     if (annee === null) {
-      return { annee: null, repartition: vueRepartition(calculerRepartition(null, [], [])), lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } };
+      return { annee: null, repartition: vueRepartition(calculerRepartition(null, [], []), []), lignes: [], totaux: { tranche1: 0, tranche2: 0, dotation: 0, depense: 0, restant: 0 } };
     }
 
-    // Le partage d'une année dépend de tous les professeurs, et son report du restant de la
-    // précédente : on charge donc tout, en masse (`chargerCalculs`).
+    // Le partage d'une année dépend de tous les professeurs : on charge donc tout, en masse (`chargerCalculs`).
     const calculs = await chargerCalculs(depots);
     const depensesDuProfesseur = parProfesseur(calculs.depenses);
     const avecDotation = new Set(calculs.dotations.filter((d) => d.annee === annee).map((d) => d.professeurId));
@@ -71,9 +73,9 @@ export async function routesSynthese(api, { obtenirDepots }) {
         actif: professeur.actif,
         tranche1: solde.tranche1,
         tranche2: solde.tranche2,
-        report: solde.report,
         dotation: solde.dotation,
         depense: solde.depense,
+        reverse: solde.reverse,
         restant: solde.restant,
         depenses: depensesAnnee.map(vueDepense),
       });
@@ -82,7 +84,7 @@ export async function routesSynthese(api, { obtenirDepots }) {
     const fiche = calculs.fiches.find((f) => f._id === annee) ?? null;
     return {
       annee,
-      repartition: vueRepartition(calculs.repartitions.get(annee) ?? calculerRepartition(fiche, [], [])),
+      repartition: vueRepartition(calculs.repartitions.get(annee) ?? calculerRepartition(fiche, [], []), calculs.professeurs),
       lignes,
       totaux: {
         tranche1: sommeDe(lignes, 'tranche1'),

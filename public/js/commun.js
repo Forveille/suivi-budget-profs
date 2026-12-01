@@ -59,13 +59,45 @@ async function seDeconnecter() {
   }
 }
 
-const ENTREES_ADMINISTRATEUR = [
+/** Laisse le temps d'aller du parent à son sous-menu sans qu'il se referme. */
+const DELAI_FERMETURE_SOUS_MENU_MS = 250;
+
+/**
+ * mg-menu-item n'ouvre son sous-menu qu'au clic (ou au clavier) : on l'ouvre aussi au survol.
+ * Le sous-menu est un enfant du parent, donc le survoler ne déclenche pas `mouseleave`.
+ */
+function ouvrirAuSurvol(parent) {
+  let minuteur = null;
+  parent.addEventListener('mouseenter', () => {
+    clearTimeout(minuteur);
+    parent.expanded = true;
+  });
+  parent.addEventListener('mouseleave', () => {
+    minuteur = setTimeout(() => {
+      parent.expanded = false;
+    }, DELAI_FERMETURE_SOUS_MENU_MS);
+  });
+}
+
+/** Menu du gestionnaire : une entrée à `enfants` est un parent sans lien, qui ouvre son sous-menu. */
+export const ENTREES_ADMINISTRATEUR = [
   { page: 'index', href: 'index.html', libelle: 'Accueil' },
-  { page: 'saisie', href: 'saisie.html', libelle: 'Saisir une dépense' },
-  { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
-  { page: 'administration', href: 'administration.html', libelle: 'Administration' },
-  { page: 'tranche2', href: 'tranche2.html', libelle: 'Tranche 2' },
-  { page: 'cloture', href: 'cloture.html', libelle: 'Nouvelle année' },
+  {
+    libelle: 'Professeurs',
+    enfants: [
+      { page: 'saisie', href: 'saisie.html', libelle: 'Saisir une dépense' },
+      { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
+    ],
+  },
+  { page: 'administratif', href: 'administratif.html', libelle: 'Administratif' },
+  {
+    libelle: 'Administration de l’année',
+    enfants: [
+      { page: 'administration', href: 'administration.html', libelle: 'Paramétrer les profs et l’année' },
+      { page: 'tranche2', href: 'tranche2.html', libelle: 'Tranche 2 de l’année en cours' },
+      { page: 'cloture', href: 'cloture.html', libelle: 'Création de la nouvelle année' },
+    ],
+  },
   { page: 'mot-de-passe', href: 'mot-de-passe.html', libelle: 'Mot de passe' },
 ];
 
@@ -88,10 +120,24 @@ export function afficherNavigation(pageActive, moi) {
 
   const entrees = moi.role === 'administrateur' ? ENTREES_ADMINISTRATEUR : ENTREES_PROFESSEUR;
   const menu = creer('mg-menu', { label: 'Pages de l’application' });
-  for (const entree of entrees) {
-    const element = creer('mg-menu-item', { href: entree.href, status: entree.page === pageActive ? 'active' : 'visible' });
+  const statut = (actif) => (actif ? 'active' : 'visible');
+  const item = (entree, actif) => {
+    const element = creer('mg-menu-item', entree.href ? { href: entree.href, status: statut(actif) } : { status: statut(actif) });
     element.append(creer('span', { slot: 'label' }, entree.libelle));
-    menu.append(element);
+    return element;
+  };
+  for (const entree of entrees) {
+    if (!entree.enfants) {
+      menu.append(item(entree, entree.page === pageActive));
+      continue;
+    }
+    // Parent sans lien : il est actif quand l'une de ses pages est ouverte, et déroule un sous-menu vertical.
+    const parent = item(entree, entree.enfants.some((enfant) => enfant.page === pageActive));
+    const sousMenu = creer('mg-menu', { direction: 'vertical', label: entree.libelle });
+    for (const enfant of entree.enfants) sousMenu.append(item(enfant, enfant.page === pageActive));
+    parent.append(sousMenu);
+    ouvrirAuSurvol(parent);
+    menu.append(parent);
   }
   document.getElementById('navigation').replaceChildren(menu);
 }

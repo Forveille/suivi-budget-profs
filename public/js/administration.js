@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { ecartEffectifs, lireEffectif, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
+import { decrireDotation, ecartEffectifs, libelleEnveloppe2, libellesMotif, lireEffectif, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -188,13 +188,13 @@ async function demanderDesactivation(professeur) {
   par('desactivation-texte').textContent = `Désactiver ${professeur.prenom} ${professeur.nom} ?${consequence}`;
   par('desactivation-tranche2').textContent = '';
   ouvrir(modalDesactivation);
-  // Sa tranche 2 de l'année courante sera repartagée : on l'annonce avant la confirmation.
+  // Sa tranche 2 et son reste de l'année courante seront repartagés : on l'annonce avant la confirmation.
   if (!anneeCourante) return;
   try {
     const vue = await appel('GET', `/api/annees/${encodeURIComponent(anneeCourante)}`);
     const sienne = vue.lignes.find((ligne) => ligne.professeurId === professeur._id);
     const autres = vue.lignes.filter((ligne) => ligne.professeurId !== professeur._id && ligne.actif && ligne.elevesTranche2 > 0).length;
-    if (professeurADesactiver === professeur) par('desactivation-tranche2').textContent = phraseDesactivation(sienne?.part2 ?? 0, autres) ?? '';
+    if (professeurADesactiver === professeur) par('desactivation-tranche2').textContent = phraseDesactivation(sienne?.part2 ?? 0, sienne?.resteAReverser ?? 0, autres) ?? '';
   } catch {
     // L'annonce est un confort : la désactivation reste possible sans elle.
   }
@@ -219,14 +219,44 @@ const tableDotations = par('table-dotations');
 const euros = (centimes) => (centimes === null ? 'À saisir' : `${enEuros(centimes)} €`);
 const lireValeur = (champ) => (champ.value === null || champ.value === undefined ? '' : String(champ.value));
 
-// mg-input-checkbox porte une liste d'options ; la nôtre n'en a qu'une.
-const lireCase = (champ) => champ.value?.[0]?.value === true;
+/** Le motif s'affiche obligatoire (astérisque) dès qu'une modification l'exige, et cesse de l'être sinon. */
+function marquerMotif(champ, exige) {
+  if (exige) champ.setAttribute('required', '');
+  else champ.removeAttribute('required');
+  const { label, aide } = libellesMotif(exige, 'Demandé seulement si une valeur déjà saisie change.');
+  champ.setAttribute('label', label);
+  champ.setAttribute('help-text', aide);
+}
 
-/**
- * État de la case de report. Pendant l'initialisation de mg-input-checkbox, un `value-change` peut
- * arriver sans valeur : ce signal nul n'est pas un décochage, on garde alors l'état enregistré.
- */
-const reportSaisi = (champ, ligne) => (Array.isArray(champ.value) ? lireCase(champ) : ligne.reportActif === true);
+/** Calcul de l'année : élèves de l'école ou montant alloué déjà saisis et modifiés ? Une saisie illisible compte comme un changement. */
+function actualiserMotifAnnee() {
+  if (!vueAnnee) return;
+  let exige;
+  try {
+    const eleves = lireEffectif(lireValeur(champAnnee('eleves-ecole')));
+    const saisie = { montantAlloueForce: versCentimes(lireValeur(champAnnee('montant-alloue'))) };
+    if (eleves !== null) saisie.elevesEcole = eleves;
+    exige = motifExige({ elevesEcole: vueAnnee.elevesEcole, montantAlloueForce: vueAnnee.montantAlloueForce }, saisie);
+  } catch {
+    exige = true;
+  }
+  marquerMotif(champAnnee('motif-annee'), exige);
+}
+
+/** Effectifs : une ligne modifie-t-elle une valeur déjà saisie ? */
+function actualiserMotifDotations() {
+  const exige = lignesDotations.some((ligneSaisie) => {
+    try {
+      const corps = corpsLigne(ligneSaisie);
+      return corps !== null && motifExige(ligneSaisie.ligne, corps);
+    } catch {
+      return true;
+    }
+  });
+  marquerMotif(champMotifDotations, exige);
+}
+
+for (const identifiant of ['eleves-ecole', 'montant-alloue']) champAnnee(identifiant).addEventListener('value-change', actualiserMotifAnnee);
 
 function dessinerDetail() {
   const detail = par('detail-annee');
@@ -240,7 +270,8 @@ function dessinerDetail() {
   ajouter('Administratif', euros(v.administratif));
   ajouter('À partager', euros(v.aPartager));
   ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
-  ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? euros(v.enveloppe2) : `${euros(v.enveloppe2)}, non répartie`);
+  const enveloppe2 = v.enveloppe2 === null ? euros(null) : libelleEnveloppe2(v.enveloppe2, v.reversements);
+  ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? enveloppe2 : `${enveloppe2}, non répartie`);
   const contenu = [liste];
   const ecart = ecartEffectifs(v.elevesTranche1Total, v.elevesEcole);
   if (ecart) contenu.push(creer('mg-message', { variant: 'warning' }, `Tranche 1 : ${ecart}.`));
@@ -250,6 +281,7 @@ function dessinerDetail() {
   champAnnee('eleves-ecole').value = v.elevesEcole;
   champAnnee('montant-alloue').value = v.montantAlloueForce === null ? null : saisieEnEuros(v.montantAlloueForce);
   champAnnee('motif-annee').value = '';
+  marquerMotif(champAnnee('motif-annee'), false);
 }
 
 let lignesDotations = [];
@@ -265,8 +297,7 @@ function ligneDotation(ligne) {
   const nom = `${ligne.prenom} ${ligne.nom}`;
   const tranche1 = champEffectif(`t1-${ligne.professeurId}`, `Élèves de ${nom} en tranche 1`, ligne.elevesTranche1, false);
   const tranche2 = champEffectif(`t2-${ligne.professeurId}`, `Élèves de ${nom} en tranche 2`, ligne.elevesTranche2, !ligne.actif);
-  const report = creer('mg-input-checkbox', { identifier: `report-${ligne.professeurId}`, label: `Report du restant de ${nom}`, 'label-hide': '' });
-  report.value = [{ title: `Reporter le restant de l’année précédente pour ${nom}`, value: ligne.reportActif }];
+  for (const champ of [tranche1, tranche2]) champ.addEventListener('value-change', actualiserMotifDotations);
 
   const tr = creer('tr');
   const cellule = (contenu) => {
@@ -278,12 +309,11 @@ function ligneDotation(ligne) {
     creer('td', {}, ligne.actif ? nom : `${nom} (inactif)`),
     cellule(tranche1),
     cellule(tranche2),
-    cellule(report),
     creer('td', {}, euros(vueAnnee.complete ? ligne.part1 : null)),
     creer('td', {}, euros(vueAnnee.complete ? ligne.part2 : null)),
-    creer('td', {}, `${enEuros(ligne.dotation)} €`),
+    creer('td', {}, decrireDotation(ligne)),
   );
-  return { tr, ligne, tranche1, tranche2, report };
+  return { tr, ligne, tranche1, tranche2 };
 }
 
 function ligneTotal() {
@@ -293,7 +323,6 @@ function ligneTotal() {
     creer('th', { scope: 'row' }, 'Total'),
     creer('td', {}, String(vueAnnee.elevesTranche1Total)),
     creer('td', {}, String(vueAnnee.elevesTranche2Total)),
-    creer('td'),
     creer('td', {}, euros(vueAnnee.complete ? somme('part1') : null)),
     creer('td', {}, euros(vueAnnee.complete ? somme('part2') : null)),
     creer('td', {}, `${enEuros(somme('dotation'))} €`),
@@ -318,11 +347,12 @@ async function chargerDotations() {
   if (lignes.length > 0) lignes.push(ligneTotal());
   tableDotations.replaceChildren(construireTable(
     `Effectifs et dotations de l’année ${annee}`,
-    ['Professeur', 'Élèves T1', 'Élèves T2', 'Report du restant', 'Tranche 1', 'Tranche 2', 'Dotation totale'],
+    ['Professeur', 'Élèves T1', 'Élèves T2', 'Tranche 1', 'Tranche 2', 'Dotation totale'],
     lignes,
     'Aucun professeur actif : ajoutez-en un ci-dessus.',
   ));
   champMotifDotations.value = '';
+  marquerMotif(champMotifDotations, false);
 }
 
 formulaireAnnee.addEventListener('form-submit', async () => {
@@ -349,7 +379,7 @@ formulaireAnnee.addEventListener('form-submit', async () => {
 });
 
 /** Le corps du PUT d'une ligne : seulement ce qui change, ou `null` si rien ne change. */
-function corpsLigne({ ligne, tranche1, tranche2, report }) {
+function corpsLigne({ ligne, tranche1, tranche2 }) {
   const corps = {};
   const t1 = lireEffectif(lireValeur(tranche1));
   if (t1 !== ligne.elevesTranche1) corps.elevesTranche1 = t1;
@@ -357,8 +387,6 @@ function corpsLigne({ ligne, tranche1, tranche2, report }) {
     const t2 = lireEffectif(lireValeur(tranche2));
     if (t2 !== ligne.elevesTranche2) corps.elevesTranche2 = t2;
   }
-  const reporte = reportSaisi(report, ligne);
-  if (reporte !== ligne.reportActif) corps.reportActif = reporte;
   return Object.keys(corps).length === 0 ? null : corps;
 }
 

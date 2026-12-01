@@ -264,7 +264,7 @@ describe('montants du front (public/js/commun.js)', async () => {
 });
 
 describe('décisions des écrans d’amorçage et d’administration (public/js/calculs.js)', async () => {
-  const { anneeDu, versCentimes, lireEffectif, ecartEffectifs, libelleTranche2, phraseDesactivation } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const { anneeDu, versCentimes, lireEffectif, ecartEffectifs, libelleTranche2, phraseDesactivation, motifExige, libellesMotif, libelleEnveloppe2 } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
 
   it('l’année est l’année civile de la date', () => {
     assert.equal(anneeDu(new Date(2026, 0, 1)), '2026');
@@ -307,10 +307,48 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
     assert.equal(libelleTranche2('repartie', 22361), '223,61 €');
   });
 
-  it('phraseDesactivation : annonce le repartage de la tranche 2, rien sans tranche 2', () => {
-    assert.equal(phraseDesactivation(22361, 4), 'Sa tranche 2 de 223,61 € sera repartagée entre les 4 autres professeurs.');
-    assert.equal(phraseDesactivation(22361, 1), 'Sa tranche 2 de 223,61 € sera reversée à l’autre professeur.');
-    assert.equal(phraseDesactivation(0, 4), null);
+  it('phraseDesactivation : annonce le repartage de la tranche 2 et du reste, rien sans l’un ni l’autre', () => {
+    const n = (texte) => texte?.replace(/\s/g, ' ') ?? null;
+    assert.equal(n(phraseDesactivation(22361, 0, 4)), 'Sa tranche 2 de 223,61 € sera repartagée entre les 4 autres professeurs.');
+    assert.equal(n(phraseDesactivation(22361, 0, 1)), 'Sa tranche 2 de 223,61 € sera reversée à l’autre professeur.');
+    assert.equal(n(phraseDesactivation(0, 15000, 4)), 'Son reste de 150,00 € sera repartagé entre les 4 autres professeurs.');
+    assert.equal(n(phraseDesactivation(22361, 15000, 4)), 'Sa tranche 2 de 223,61 € et son reste de 150,00 € seront repartagés entre les 4 autres professeurs.');
+    assert.equal(n(phraseDesactivation(22361, 15000, 1)), 'Sa tranche 2 de 223,61 € et son reste de 150,00 € seront reversés à l’autre professeur.');
+    assert.equal(n(phraseDesactivation(0, 15000, 0)), 'Son reste de 150,00 € sera ajouté à la tranche 2, partagée en septembre entre les professeurs actifs.');
+    assert.equal(phraseDesactivation(0, 0, 4), null);
+  });
+
+  it('libelleEnveloppe2 : les 25 %, plus chaque reste reversé avec son auteur', () => {
+    const n = (texte) => texte.replace(/\s/g, ' ');
+    assert.equal(n(libelleEnveloppe2(140000, [])), '1 400,00 €');
+    assert.equal(n(libelleEnveloppe2(140000, [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }])), '1 400,00 € + 150,00 € reversés par Paul Durand');
+    assert.equal(
+      n(libelleEnveloppe2(140000, [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }, { prenom: 'Anne', nom: 'Roux', montant: 5000 }])),
+      '1 400,00 € + 150,00 € reversés par Paul Durand + 50,00 € reversés par Anne Roux',
+    );
+  });
+
+  it('motifExige : seulement si une valeur déjà saisie change, comme le serveur', () => {
+    assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: 25 }), false, 'rien ne change');
+    assert.equal(motifExige({ elevesTranche2: null }, { elevesTranche2: 23 }), false, 'remplir une valeur vide');
+    assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: 27 }), true, 'modifier une valeur saisie');
+    assert.equal(motifExige({ elevesTranche1: 25 }, { elevesTranche1: null }), true, 'vider une valeur saisie');
+    assert.equal(motifExige({ montantAlloueForce: 750000 }, { montantAlloueForce: null }), true, 'revenir au calcul');
+    assert.equal(motifExige({ elevesTranche1: 25 }, {}), false, 'un champ absent de la saisie ne change pas');
+  });
+
+  it('libellesMotif : l’obligation se lit sur le libellé et l’aide du champ', () => {
+    assert.deepEqual(libellesMotif(true, 'aide'), { label: 'Motif (obligatoire)', aide: 'Une valeur déjà saisie a changé : indiquez pourquoi.' });
+    assert.deepEqual(libellesMotif(false, 'aide'), { label: 'Motif', aide: 'aide' });
+  });
+
+  it('les écrans affichent l’obligation du motif dès qu’une modification la déclenche', () => {
+    for (const fichier of ['administration.js', 'tranche2.js']) {
+      const source = readFileSync(join(DOSSIER_PUBLIC, 'js', fichier), 'utf8');
+      assert.match(source, /motifExige\(/, fichier);
+      assert.match(source, /setAttribute\('required', ''\)/, fichier);
+      assert.match(source, /removeAttribute\('required'\)/, fichier);
+    }
   });
 
   it('administration.html : tous les mg-form portent label-on-top', () => {
@@ -371,16 +409,17 @@ describe('décisions de l’écran de saisie (public/js/calculs.js)', async () =
     assert.equal(dateDuJour(new Date(2026, 0, 1, 0, 5)), '2026-01-01');
   });
 
-  it('decrireDotation précise la part reportée seulement quand elle n’est pas nulle', () => {
+  it('decrireDotation précise le reste reversé seulement quand il n’est pas nul', () => {
     const normalise = (texte) => texte.replace(/\s/g, ' ');
-    assert.equal(normalise(decrireDotation({ dotation: 54230, report: 4230 })), '542,30 € dont 42,30 € reportés');
-    assert.equal(normalise(decrireDotation({ dotation: 150000, report: 0 })), '1 500,00 €');
+    assert.equal(normalise(decrireDotation({ dotation: 150000 })), '1 500,00 €');
+    assert.equal(normalise(decrireDotation({ dotation: 150000, reverse: 0 })), '1 500,00 €');
+    assert.equal(normalise(decrireDotation({ dotation: 60000, reverse: 15000 })), '600,00 € (750,00 € dont 150,00 € reversés à la tranche 2)');
   });
 
   it('sansDotation : pas de ligne, ou une dotation nulle', () => {
     assert.equal(sansDotation(undefined), true);
-    assert.equal(sansDotation({ dotation: 0, report: 0 }), true);
-    assert.equal(sansDotation({ dotation: 100, report: 0 }), false);
+    assert.equal(sansDotation({ dotation: 0 }), true);
+    assert.equal(sansDotation({ dotation: 100 }), false);
   });
 
   it('depasseLeRestant : strictement au-dessus du restant, saisie illisible ou vide sans avertissement', () => {
@@ -461,7 +500,7 @@ describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensem
 });
 
 describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', async () => {
-  const { champsModifies, horsAnneeCourante, reportPeutChanger } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const { champsModifies, horsAnneeCourante } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
   const depense = { professeurId: 'p1', annee: '2026', date: '2026-09-04', libelle: 'Ramette', montant: 1250 };
 
   it('horsAnneeCourante : vrai dès que l’année affichée n’est pas la courante, faux si on ne connaît pas la courante', () => {
@@ -469,13 +508,6 @@ describe('décisions de l’écran de vue d’ensemble (public/js/calculs.js)', 
     assert.equal(horsAnneeCourante('2026', '2026'), false);
     assert.equal(horsAnneeCourante('2025', null), false);
     assert.equal(horsAnneeCourante('2025', undefined), false);
-  });
-
-  it('reportPeutChanger : l’année d’origine OU l’année cible hors courante suffit', () => {
-    assert.equal(reportPeutChanger('2026', '2026', '2026'), false);
-    assert.equal(reportPeutChanger('2026', '2025', '2025'), true);
-    assert.equal(reportPeutChanger('2026', '2026', '2025'), true, 'on déplace une dépense vers le passé');
-    assert.equal(reportPeutChanger('2026', '2025', '2026'), true, 'on la rapatrie depuis le passé');
   });
 
   it('champsModifies : rien si rien ne change, et un montant écrit autrement n’est pas un changement', () => {
@@ -564,7 +596,7 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
 
   it('chaque contrôle d’une ligne porte le nom du professeur dans son nom accessible', () => {
     assert.match(script, /label: `[^`]*\$\{nom}/, 'le champ d’effectif');
-    assert.match(script, /title: `[^`]*\$\{nom}/, 'la case à cocher');
+    assert.doesNotMatch(script, /mg-input-checkbox/, 'plus de case de report');
   });
 
   it('la route de clôture est appelée une seule fois, après vidage de la cible (pas de double soumission)', () => {
@@ -574,19 +606,17 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
     assert.ok(avantRequete.includes('envoiEnCours = true'));
   });
 
-  it('la saisie est lue sur les contrôles (pas dans les événements, nuls à l’initialisation), jamais un reliquat n’est envoyé, le report est expliqué comme un choix', () => {
+  it('la saisie est lue sur les contrôles (pas dans les événements, nuls à l’initialisation), sans aucun report', () => {
     assert.match(script, /function lireSaisies/);
     assert.doesNotMatch(script, /evenement.detail/);
-    assert.match(script, /pas un montant : le report est recalculé/);
-    assert.doesNotMatch(script, /reportActif:\s*[a-z]*\.restant/);
+    assert.doesNotMatch(script, /reportActif/);
   });
 
   it('l’aperçu du partage est demandé à l’API, jamais recalculé ici', () => {
     assert.match(script, /'\/api\/annees\/apercu'/);
   });
 
-  it('le restant négatif passe par un part, et un 409 a son propre message', () => {
-    assert.ok(script.includes("part: 'restant-negatif'"));
+  it('un 409 a son propre message', () => {
     assert.match(script, /statut === 409/);
     assert.match(script, /professeurIds/);
   });
@@ -595,26 +625,20 @@ describe('écran de clôture : garde-fous du script (public/js/cloture.js)', () 
 describe('décisions de l’écran de création d’année (public/js/calculs.js)', async () => {
   const { construireChoix, nommerProfesseurs } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
   const lignes = [
-    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', restant: 4285, elevesTranche1Propose: 25 },
-    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', restant: -1500, elevesTranche1Propose: null },
+    { professeurId: 'a', nom: 'Martin', prenom: 'Claire', elevesTranche1Propose: 25 },
+    { professeurId: 'b', nom: 'Durand', prenom: 'Paul', elevesTranche1Propose: null },
   ];
 
-  it('construireChoix : une entrée par ligne, effectifs entiers ou vides, reportActif booléen', () => {
-    const choix = construireChoix(lignes, { a: { eleves: '25', reportActif: true }, b: { eleves: '', reportActif: false } });
+  it('construireChoix : une entrée par ligne, effectifs entiers ou vides, rien d’autre', () => {
+    const choix = construireChoix(lignes, { a: { eleves: '25' }, b: { eleves: '' } });
     assert.deepEqual(choix, [
-      { professeurId: 'a', elevesTranche1: 25, reportActif: true },
-      { professeurId: 'b', elevesTranche1: null, reportActif: false },
+      { professeurId: 'a', elevesTranche1: 25 },
+      { professeurId: 'b', elevesTranche1: null },
     ]);
   });
 
-  it('construireChoix : n’envoie jamais le restant, et une case jamais touchée vaut false', () => {
-    const [premier] = construireChoix(lignes.slice(0, 1), { a: { eleves: '1' } });
-    assert.equal(premier.reportActif, false);
-    assert.deepEqual(Object.keys(premier).sort(), ['elevesTranche1', 'professeurId', 'reportActif']);
-  });
-
   it('construireChoix : refuse un effectif illisible en nommant le professeur', () => {
-    assert.throws(() => construireChoix(lignes, { a: { eleves: '2,5', reportActif: false }, b: { eleves: '1', reportActif: false } }), /Claire Martin/);
+    assert.throws(() => construireChoix(lignes, { a: { eleves: '2,5' }, b: { eleves: '1' } }), /Claire Martin/);
   });
 
   it('nommerProfesseurs : remplace les identifiants par des noms, garde un repli pour un inconnu', () => {
@@ -748,5 +772,83 @@ describe('saisie d’un montant existant (public/js/calculs.js)', async () => {
     assert.equal(saisieEnEuros(5), '0.05');
     assert.equal(saisieEnEuros(123456789), '1234567.89');
     assert.equal(saisieEnEuros(1250), '12.50');
+  });
+});
+
+describe('aucun report : chaque année est indépendante', () => {
+  it('aucun écran ne parle de report ni ne l’envoie', () => {
+    for (const fichier of ['administration.html', 'cloture.html', 'js/administration.js', 'js/cloture.js', 'js/vue-ensemble.js', 'js/calculs.js', 'js/mon-espace.js', 'js/saisie.js']) {
+      assert.doesNotMatch(readFileSync(join(DOSSIER_PUBLIC, fichier), 'utf8'), /report/i, fichier);
+    }
+  });
+});
+
+describe('écran « Administratif » (dépenses de fonctionnement de l’école)', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+
+  it('should servir administratif.html avec son script', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/administratif.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.headers['content-type'], /^text\/html/);
+    assert.match(reponse.body, /src="js\/administratif\.js"/);
+    const script = await app.inject({ method: 'GET', url: '/js/administratif.js' });
+    assert.equal(script.statusCode, 200);
+  });
+
+  it('should proposer Administratif dans le menu du gestionnaire et pas dans celui d’un professeur', () => {
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    const bloc = (nom) => commun.slice(commun.indexOf(`const ${nom}`), commun.indexOf('];', commun.indexOf(`const ${nom}`)));
+    assert.match(bloc('ENTREES_ADMINISTRATEUR'), /href: 'administratif\.html', libelle: 'Administratif'/);
+    assert.doesNotMatch(bloc('ENTREES_PROFESSEUR'), /administratif/);
+  });
+
+  it('should lier une carte de l’accueil vers administratif.html', () => {
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'index.html'), 'utf8'), /<a class="lien-acces" href="administratif\.html">/);
+  });
+
+  it('should n’appeler que /api/administratif et /api/annees, jamais l’argent des professeurs', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'administratif.js'), 'utf8');
+    const appels = [...script.matchAll(/`?['`](\/api\/[a-z-]+)/g)].map((m) => m[1]);
+    assert.ok(appels.length > 0);
+    for (const chemin of appels) assert.ok(['/api/administratif', '/api/annees'].includes(chemin), chemin);
+    assert.doesNotMatch(script, /\/api\/(depenses|synthese|professeurs|dotations)/);
+  });
+});
+
+describe('menu du gestionnaire : liens parents et enfants', () => {
+  it('should regrouper les pages sous « Professeurs » et « Administration de l’année »', async () => {
+    const { ENTREES_ADMINISTRATEUR } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'commun.js')).href);
+    const plan = ENTREES_ADMINISTRATEUR.map((e) => (e.enfants ? [e.libelle, e.enfants.map((x) => [x.libelle, x.href])] : [e.libelle, e.href]));
+    assert.deepEqual(plan, [
+      ['Accueil', 'index.html'],
+      ['Professeurs', [['Saisir une dépense', 'saisie.html'], ['Vue d’ensemble', 'vue-ensemble.html']]],
+      ['Administratif', 'administratif.html'],
+      ['Administration de l’année', [
+        ['Paramétrer les profs et l’année', 'administration.html'],
+        ['Tranche 2 de l’année en cours', 'tranche2.html'],
+        ['Création de la nouvelle année', 'cloture.html'],
+      ]],
+      ['Mot de passe', 'mot-de-passe.html'],
+    ]);
+    for (const parent of ENTREES_ADMINISTRATEUR.filter((e) => e.enfants)) assert.equal(parent.href, undefined, `${parent.libelle} n’est pas un lien`);
+  });
+
+  it('should marquer actif le parent de la page ouverte et construire un sous-menu vertical', () => {
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    assert.match(commun, /direction: 'vertical'/);
+    assert.match(commun, /enfants\.some\(/);
+  });
+
+  it('should ouvrir un sous-menu au survol et le refermer après un court délai à la sortie', () => {
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    assert.match(commun, /addEventListener\('mouseenter'/);
+    assert.match(commun, /addEventListener\('mouseleave'/);
+    assert.match(commun, /DELAI_FERMETURE_SOUS_MENU_MS = \d+/);
+    assert.match(commun, /\.expanded = true/);
   });
 });

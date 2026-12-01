@@ -12,12 +12,6 @@ export function effectifRequis(valeur, champ) {
   return valeur;
 }
 
-/** Booléen strict : '0' ou 'false' venus d'un formulaire sont refusés, jamais interprétés. */
-export function booleenRequis(valeur, champ) {
-  if (typeof valeur !== 'boolean') throw erreurValidation(`Le champ « ${champ} » doit être vrai ou faux.`, { champ });
-  return valeur;
-}
-
 /** Centimes : entier sûr, positif ou nul. */
 export function centimesRequis(valeur, champ) {
   if (!Number.isSafeInteger(valeur) || valeur < 0) {

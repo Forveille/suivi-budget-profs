@@ -342,3 +342,46 @@ commanditaire a confirmé que ces essais peuvent être effacés.
 - Les mises à jour de `docs/points-reportes.md` qui deviennent caduques.
 - La présentation précise des tableaux, avec le design system MGDIS et les
   règles d'accessibilité déjà suivies par le projet.
+
+## Ajout : le reste d'un professeur qui part rejoint la tranche 2
+
+Décidé avec le gestionnaire le 30 novembre 2026.
+
+- À la désactivation, le reste de l'année courante du professeur (tranche 1 −
+  dépenses, sa tranche 2 étant retirée) est **reversé** : il s'ajoute
+  aux 25 % de la tranche 2 et se partage entre les professeurs actifs, au
+  prorata de leurs élèves de septembre.
+- La désactivation marque la dotation de l'année courante (champ `parti`,
+  journalisé avec le motif « désactivation »). Le montant reversé est
+  **recalculé** à chaque lecture (tranche 1 − dépenses de l'année) : il suit les
+  effectifs de tranche 1 corrigés après le départ. Aucune facture n'arrive
+  après un départ (confirmé par le gestionnaire le 1er décembre 2026).
+- Un reste négatif ne retire rien à la tranche 2 : rien n'est reversé.
+- Le professeur parti finit l'année à 0 € : sa dotation ne compte que ce qu'il a
+  gardé (tranche 1 − reversé), si bien que le total des dotations reste égal à
+  l'argent à partager. Affichage : « 600,00 € (1 200,00 € dont 600,00 €
+  reversés à la tranche 2) ».
+- Seule l'année courante est concernée ; les années passées ne bougent pas.
+- Réactivé, le professeur retrouve son reste (`parti` vidé, journalisé).
+- Affichage : « 1 400,00 € + 150,00 € reversés par Paul Durand » partout où
+  l'enveloppe de la tranche 2 est montrée ; la confirmation de désactivation
+  annonce le montant reversé.
+
+Approches écartées : figer le montant à la désactivation (première version,
+30 novembre). Un montant figé devenait faux dès qu'un effectif de tranche 1
+changeait, et un professeur désactivé avant l'existence du reversement n'en avait
+aucun.
+
+## Ajout : plus aucun report
+
+Décidé avec le gestionnaire le 30 novembre 2026. Remplace tout ce qui précède
+sur le report.
+
+- Chaque année est indépendante : le restant d'une année ne passe jamais sur la
+  suivante. `dotation = part1 + part2`, `restant = dotation − dépenses − reversé`.
+- La case « Report » disparaît de l'administration et de l'écran de création de
+  l'année suivante ; cet écran ne montre plus les restants de l'année close.
+- L'API refuse `reportActif` (400, « chaque année est indépendante ») ; les
+  champs `reportActif` déjà stockés sont ignorés.
+- Il n'y a pas de facture après le départ d'un professeur : le montant reversé
+  reste donc celui calculé à la désactivation.

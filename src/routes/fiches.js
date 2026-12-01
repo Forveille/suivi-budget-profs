@@ -26,8 +26,19 @@ async function tauxPour(depots, annee) {
     : { ...TAUX_DEFAUT };
 }
 
+/** Les restes reversés à la tranche 2, avec le nom de qui les a laissés. */
+export function vueReversements(repartition, professeurs) {
+  const parId = new Map(professeurs.map((p) => [p._id, p]));
+  return repartition.reversements.map(({ professeurId, montant }) => ({
+    professeurId,
+    nom: parId.get(professeurId)?.nom ?? null,
+    prenom: parId.get(professeurId)?.prenom ?? null,
+    montant,
+  }));
+}
+
 /** Les montants de l'année, sans les parts individuelles. */
-function vueMontants(fiche, repartition) {
+function vueMontants(fiche, repartition, professeurs) {
   return {
     elevesEcole: fiche?.elevesEcole ?? null,
     montantAlloueForce: fiche?.montantAlloueForce ?? null,
@@ -37,6 +48,9 @@ function vueMontants(fiche, repartition) {
     aPartager: repartition.aPartager,
     enveloppe1: repartition.enveloppe1,
     enveloppe2: repartition.enveloppe2,
+    reverse: repartition.reverse,
+    reversements: vueReversements(repartition, professeurs),
+    enveloppe2Totale: repartition.enveloppe2Totale,
     elevesTranche1Total: repartition.elevesTranche1Total,
     elevesTranche2Total: repartition.elevesTranche2Total,
     complete: repartition.complete,
@@ -46,7 +60,7 @@ function vueMontants(fiche, repartition) {
 
 /**
  * Vue complète d'une année : montants, puis une ligne par professeur actif ou portant une
- * dotation sur l'année, avec ses effectifs, ses parts, son report et sa dotation totale.
+ * dotation sur l'année, avec ses effectifs, ses parts et sa dotation totale.
  */
 export async function vueAnnee(depots, annee) {
   const calculs = await chargerCalculs(depots);
@@ -66,14 +80,15 @@ export async function vueAnnee(depots, annee) {
         aUneDotation: dotation !== undefined,
         elevesTranche1: dotation?.elevesTranche1 ?? null,
         elevesTranche2: dotation?.elevesTranche2 ?? null,
-        reportActif: dotation?.reportActif === true,
         part1: dotation?.part1 ?? 0,
         part2: dotation?.part2 ?? 0,
-        report: solde?.report ?? 0,
         dotation: solde?.dotation ?? 0,
+        reverse: solde?.reverse ?? 0,
+        // Ce qui serait reversé s'il partait maintenant : son restant hors tranche 2, jamais négatif.
+        resteAReverser: solde ? Math.max(0, solde.restant - solde.tranche2) : 0,
       };
     });
-  return { annee, ...vueMontants(fiche, repartition), lignes };
+  return { annee, ...vueMontants(fiche, repartition, calculs.professeurs), lignes };
 }
 
 /**
@@ -100,6 +115,15 @@ export async function routesFiches(api, { obtenirDepots }) {
       ? { tauxParEleve: existante.tauxParEleve, tauxAdministratif: existante.tauxAdministratif, partTranche1: existante.partTranche1 }
       : await tauxPour(depots, annee);
     const fiche = { _id: annee, elevesEcole, montantAlloueForce, ...taux };
+    // Les professeurs partis dans l'année sont marqués en base : l'aperçu reprend leur reste à reverser.
+    const depensesAnnee = await depots.depenses.lister({ annee });
+    for (const stockee of await depots.dotations.listerParAnnee(annee)) {
+      if (stockee.parti !== true) continue;
+      const depense = depensesAnnee.filter((d) => d.professeurId === stockee.professeurId).reduce((s, d) => s + d.montant, 0);
+      const effectif = effectifs.find((e) => e.professeurId === stockee.professeurId);
+      if (effectif) Object.assign(effectif, { parti: true, depense });
+      else effectifs.push({ professeurId: stockee.professeurId, elevesTranche1: stockee.elevesTranche1 ?? null, elevesTranche2: null, parti: true, depense });
+    }
     const professeurs = await depots.professeurs.lister();
     const repartition = calculerRepartition(fiche, effectifs, professeurs.map((p) => p._id));
     const parId = new Map(professeurs.map((p) => [p._id, p]));
@@ -115,7 +139,7 @@ export async function routesFiches(api, { obtenirDepots }) {
         part2,
       };
     });
-    return { annee, ...vueMontants(fiche, repartition), lignes };
+    return { annee, ...vueMontants(fiche, repartition, professeurs), lignes };
   });
 
   api.get('/annees/:annee', async (requete) => vueAnnee(obtenirDepots(), anneeRequise(requete.params.annee)));
@@ -181,7 +205,7 @@ export async function routesFiches(api, { obtenirDepots }) {
       if (existante) {
         await depots.dotations.modifier(professeurId, annee, { elevesTranche2 }, motif);
       } else {
-        await depots.dotations.enregistrer({ professeurId, annee, elevesTranche1: null, elevesTranche2, reportActif: false, modifications: [], creeLe: new Date() });
+        await depots.dotations.enregistrer({ professeurId, annee, elevesTranche1: null, elevesTranche2, modifications: [], creeLe: new Date() });
       }
     }
     return vueAnnee(depots, annee);

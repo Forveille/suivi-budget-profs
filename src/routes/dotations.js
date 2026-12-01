@@ -1,7 +1,7 @@
 import { estAnneeValide } from '../domaine/annees.js';
 import { erreurConflit, erreurIntrouvable, erreurValidation } from '../erreurs.js';
 import { chargerCalculs } from './chargement.js';
-import { booleenRequis, corpsDe, effectifRequis, motifSiNecessaire } from './validation.js';
+import { corpsDe, effectifRequis, motifSiNecessaire } from './validation.js';
 
 const estDuplicata = (erreur) => erreur?.code === 11000;
 
@@ -13,7 +13,6 @@ function vueDotation(dotation, professeur) {
     annee: dotation.annee,
     elevesTranche1: dotation.elevesTranche1 ?? null,
     elevesTranche2: dotation.elevesTranche2 ?? null,
-    reportActif: dotation.reportActif === true,
     ...(dotation.part1 !== undefined ? { part1: dotation.part1, part2: dotation.part2 } : {}),
     derniereModification: dotation.modifications?.at(-1)?.date ?? null,
     ...(professeur
@@ -24,8 +23,8 @@ function vueDotation(dotation, professeur) {
 
 /**
  * Routes des dotations (gestionnaire seul : le contrôle d'accès est fait par le hook
- * d'autorisation). Une dotation porte des effectifs et un choix de report, jamais un montant :
- * les parts sont calculées à la lecture.
+ * d'autorisation). Une dotation porte des effectifs, jamais un montant : les parts sont
+ * calculées à la lecture. Chaque année est indépendante : aucun report.
  */
 export async function routesDotations(api, { obtenirDepots }) {
   async function anneeDemandee(requete, { repliSurCourante }) {
@@ -58,11 +57,13 @@ export async function routesDotations(api, { obtenirDepots }) {
     if (corps.montantInitial !== undefined) {
       throw erreurValidation('Le montant d’un professeur ne se saisit pas : il découle de ses effectifs.', { champ: 'montantInitial' });
     }
+    if (corps.reportActif !== undefined) {
+      throw erreurValidation('Il n’y a pas de report : chaque année est indépendante.', { champ: 'reportActif' });
+    }
 
     const champs = {};
     if (corps.elevesTranche1 !== undefined) champs.elevesTranche1 = effectifRequis(corps.elevesTranche1, 'elevesTranche1');
     if (corps.elevesTranche2 !== undefined) champs.elevesTranche2 = effectifRequis(corps.elevesTranche2, 'elevesTranche2');
-    if (corps.reportActif !== undefined) champs.reportActif = booleenRequis(corps.reportActif, 'reportActif');
     if (professeur.actif !== true && (champs.elevesTranche2 ?? null) !== null) {
       throw erreurValidation('Un professeur désactivé ne reçoit pas de tranche 2.', { champ: 'elevesTranche2' });
     }
@@ -75,7 +76,6 @@ export async function routesDotations(api, { obtenirDepots }) {
           annee,
           elevesTranche1: champs.elevesTranche1 ?? null,
           elevesTranche2: champs.elevesTranche2 ?? null,
-          reportActif: champs.reportActif ?? false,
           modifications: [],
           creeLe: new Date(),
         });

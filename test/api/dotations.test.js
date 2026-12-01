@@ -26,13 +26,13 @@ describe('routes dotations et années', () => {
   const enBase = (annee = '2026') => db.collection('dotations').findOne({ professeurId: professeur._id, annee });
 
   it('PUT /api/dotations/:id crée la dotation si elle n’existe pas, sans exiger de motif', async () => {
-    const reponse = await fixer('2026', { elevesTranche1: 25, reportActif: true });
+    const reponse = await fixer('2026', { elevesTranche1: 25 });
     assert.equal(reponse.statusCode, 200);
     assert.equal(reponse.json().elevesTranche1, 25);
     const stockee = await enBase();
     assert.equal(stockee.elevesTranche1, 25);
     assert.equal(stockee.elevesTranche2, null);
-    assert.equal(stockee.reportActif, true);
+    assert.equal('reportActif' in stockee, false);
     assert.deepEqual(stockee.modifications, []);
   });
 
@@ -62,22 +62,20 @@ describe('routes dotations et années', () => {
   });
 
   it('PUT /api/dotations/:id exige un motif quand une valeur existante change', async () => {
-    await fixer('2026', { elevesTranche1: 25, reportActif: false });
+    await fixer('2026', { elevesTranche1: 25 });
     for (const motif of [undefined, '   ', 42]) {
       const reponse = await fixer('2026', { elevesTranche1: 27, motif });
       assert.equal(reponse.statusCode, 400, `motif=${String(motif)}`);
       assert.equal(reponse.json().details.champ, 'motif');
     }
-    assert.equal((await fixer('2026', { reportActif: true })).statusCode, 400);
     assert.equal((await fixer('2026', { elevesTranche1: null })).statusCode, 400);
     const stockee = await enBase();
     assert.equal(stockee.elevesTranche1, 25);
-    assert.equal(stockee.reportActif, false);
   });
 
   it('PUT /api/dotations/:id sans changement réel n’exige pas de motif et ne trace rien', async () => {
-    await fixer('2026', { elevesTranche1: 25, reportActif: false });
-    const reponse = await fixer('2026', { elevesTranche1: 25, reportActif: false });
+    await fixer('2026', { elevesTranche1: 25 });
+    const reponse = await fixer('2026', { elevesTranche1: 25 });
     assert.equal(reponse.statusCode, 200);
     assert.equal((await enBase()).modifications.length, 0);
   });
@@ -101,11 +99,12 @@ describe('routes dotations et années', () => {
     assert.equal((await fixer('2026', { elevesTranche1: 20 })).statusCode, 200, 'la tranche 1 reste corrigeable');
   });
 
-  it('PUT /api/dotations/:id exige un report booléen strict', async () => {
-    for (const reportActif of ['0', 'true', 1, null]) {
+  it('PUT /api/dotations/:id refuse le report : chaque année est indépendante', async () => {
+    for (const reportActif of [true, false]) {
       const reponse = await fixer('2026', { elevesTranche1: 25, reportActif });
       assert.equal(reponse.statusCode, 400, `reportActif=${String(reportActif)}`);
       assert.equal(reponse.json().details.champ, 'reportActif');
+      assert.match(reponse.json().message, /indépendante/);
     }
     assert.equal(await db.collection('dotations').countDocuments(), 0);
   });
