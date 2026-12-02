@@ -1,5 +1,6 @@
 import { creer, enEuros } from './commun.js';
 import { decrireDotation } from './calculs.js';
+import { boutonApercu, peutApercevoir } from './apercu.js';
 
 /**
  * Tableau des dotations et dépenses par professeur, partagé par la vue d'ensemble (tous les
@@ -44,7 +45,9 @@ export function celluleRestant(restant) {
 function ligneDepense(ligne, depense, rang, actions) {
   const justificatif = cellule('');
   if (depense.document) {
-    justificatif.append(creer('a', { href: `/api/depenses/${depense._id}/document` }, `Télécharger ${depense.document.nomOrigine}`));
+    const adresse = `/api/depenses/${depense._id}/document`;
+    if (peutApercevoir(depense.document)) justificatif.append(boutonApercu(adresse, depense.document.nomOrigine), ' ');
+    justificatif.append(creer('a', { href: adresse }, `Télécharger ${depense.document.nomOrigine}`));
   } else {
     justificatif.append(document.createTextNode('aucun justificatif'));
   }

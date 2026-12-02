@@ -96,6 +96,6 @@ export async function routesMonEspace(api, { obtenirDepots, stockage }) {
     if (!depense || depense.professeurId !== requete.session.professeurId || !depense.document) {
       throw erreurIntrouvable(MESSAGE_JUSTIFICATIF_INTROUVABLE);
     }
-    return stockage.servirDocument(reponse, depense.document);
+    return stockage.servirDocument(reponse, depense.document, { apercu: requete.query?.apercu === '1' });
   });
 }

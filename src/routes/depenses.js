@@ -137,6 +137,6 @@ export async function routesDepenses(api, { obtenirDepots, stockage }) {
   api.get('/depenses/:id/document', async (requete, reponse) => {
     const depense = await depenseOu404(requete.params.id);
     if (!depense.document) throw erreurIntrouvable('Cette dépense n’a pas de justificatif.');
-    return stockage.servirDocument(reponse, depense.document);
+    return stockage.servirDocument(reponse, depense.document, { apercu: requete.query?.apercu === '1' });
   });
 }

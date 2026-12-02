@@ -506,7 +506,8 @@ describe('tableau des professeurs, partagé par la vue d’ensemble et la saisie
   });
 
   it('le justificatif est un vrai lien vers l’API, jamais un bouton qui navigue', () => {
-    assert.ok(module.includes("creer('a', { href: `/api/depenses/${depense._id}/document` }"));
+    assert.ok(module.includes('const adresse = `/api/depenses/${depense._id}/document`;'));
+    assert.ok(module.includes("creer('a', { href: adresse }"), 'le lien de téléchargement, à côté du bouton Voir');
     assert.ok(!module.includes('location.assign'));
     assert.match(module, /aucun justificatif/);
   });
@@ -781,10 +782,13 @@ describe('écran « Mon espace » du professeur (public/mon-espace.html)', () =>
     assert.match(js.headers['content-type'], /javascript/);
   });
 
-  it('lecture seule : aucun bouton, aucune modale, aucun formulaire ni champ dans la page', () => {
+  it('lecture seule : aucun formulaire ni champ, aucune écriture ; seul l’aperçu des justificatifs (apercu.js) ouvre une fenêtre', () => {
     assert.doesNotMatch(source, /<mg-(?:button|modal|form|input)/i);
     assert.doesNotMatch(source, /<(?:button|form|input|select|textarea)[\s>]/i);
     assert.doesNotMatch(script, /mg-button|mg-modal|mg-form|'POST'|'PUT'|'PATCH'|'DELETE'/);
+    // L'aperçu est le seul bouton et la seule fenêtre de « Mon espace » : il ne fait que regarder.
+    const apercu = readFileSync(join(DOSSIER_PUBLIC, 'js', 'apercu.js'), 'utf8');
+    assert.doesNotMatch(apercu, /mg-form|mg-input|'POST'|'PUT'|'PATCH'|'DELETE'|appel\(/);
   });
 
   it('dit à qui s’adresser en cas d’erreur', () => {
@@ -1227,5 +1231,87 @@ describe('pages École et Extra-scolaire : tableau des dépenses aux en-tête et
     const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'budget-a-part.js'), 'utf8');
     assert.match(script, /creer\('mg-table', \{ 'full-width': '', class: 'tableau-rose' \}\)/);
     assert.match(script, /creer\('tfoot'\)/);
+  });
+});
+
+describe('aperçu des justificatifs (voir sans télécharger)', async () => {
+  const { peutApercevoir } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'apercu.js')).href);
+  const apercu = readFileSync(join(DOSSIER_PUBLIC, 'js', 'apercu.js'), 'utf8');
+
+  it('peutApercevoir : les PDF et les images, comme le serveur ; pas Word ni Excel', () => {
+    for (const nomOrigine of ['Facture Été.PDF', 'photo.png', 'ticket.jpg', 'ticket.jpeg']) assert.equal(peutApercevoir({ nomOrigine }), true, nomOrigine);
+    for (const nomOrigine of ['devis.docx', 'tableau.xlsx', 'sans-extension']) assert.equal(peutApercevoir({ nomOrigine }), false, nomOrigine);
+    assert.equal(peutApercevoir(null), false, 'pas de justificatif');
+  });
+
+  it('la fenêtre demande le fichier en aperçu, se ferme par une croix et un bouton, et se vide à la fermeture', () => {
+    assert.match(apercu, /\?apercu=1/);
+    assert.match(apercu, /'close-button': ''/);
+    assert.match(apercu, /addEventListener\('component-hide'/);
+    assert.match(apercu, /'aria-pressed'/, 'la loupe dit si l’image est en taille réelle');
+    assert.match(apercu, /creer\('a', \{ slot: 'actions', target: '_blank', rel: 'noopener' \}, 'Ouvrir en grand'\)/);
+  });
+
+  it('le bouton « Voir » est à côté de chaque justificatif affichable, sur tous les écrans', () => {
+    for (const fichier of ['tableau-professeurs.js', 'budget-a-part.js', 'mon-espace.js']) {
+      const script = readFileSync(join(DOSSIER_PUBLIC, 'js', fichier), 'utf8');
+      assert.match(script, /peutApercevoir\(/, fichier);
+      assert.match(script, /boutonApercu\(/, fichier);
+    }
+  });
+
+  it('l’image s’ajuste à la fenêtre, et passe en taille réelle au clic', () => {
+    const css = readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8');
+    assert.match(css, /\.apercu__image \{[^}]*max-width: 100%/);
+    assert.match(css, /\.apercu--taille-reelle \.apercu__image \{[^}]*max-width: none/);
+    assert.match(css, /\.apercu__pdf \{/);
+  });
+});
+
+describe('« Mon espace » : présentation comme les autres tableaux du site', () => {
+  const page = readFileSync(join(DOSSIER_PUBLIC, 'mon-espace.html'), 'utf8');
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'mon-espace.js'), 'utf8');
+
+  it('une ligne d’espace entre la salutation et le choix de l’année', () => {
+    assert.match(page, /<p id="salutation" class="salutation"><\/p>/);
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8'), /\.salutation \{[^}]*margin-bottom: var\(--mg-b-size-24\)/);
+  });
+
+  it('le tableau des dépenses a l’en-tête et le pied roses, et un Total venu du serveur', () => {
+    assert.match(script, /creer\('mg-table', \{ 'full-width': '', class: 'tableau-rose' \}\)/);
+    assert.match(script, /creer\('tfoot'\)/);
+    assert.match(script, /creer\('th', \{ scope: 'row' \}, 'Total'\)/);
+    assert.match(script, /euros\(espace\.depense\)/);
+    assert.doesNotMatch(script, /\.reduce\(/, 'aucun total recalculé dans la page');
+  });
+});
+
+describe('encarts de solde et de budget : une liste alignée, partout', () => {
+  const lire = (...chemin) => readFileSync(join(DOSSIER_PUBLIC, ...chemin), 'utf8');
+  const encart = lire('js', 'encart.js');
+
+  it('encart.js construit une liste de définitions : libellé à gauche, montant à droite, dernière ligne mise en valeur', () => {
+    assert.match(encart, /export function encartMontants\(/);
+    assert.match(encart, /creer\('dl', \{ class: 'solde__liste' \}\)/);
+    assert.match(encart, /'solde__ligne solde__ligne--final'/);
+    assert.match(encart, /solde__alerte/, 'un montant final négatif passe en couleur d’alerte');
+    assert.doesNotMatch(encart, /mg-button|mg-modal|mg-form|mg-input|'POST'|'PUT'|'PATCH'|'DELETE'/, 'lecture seule (sert aussi dans Mon espace)');
+  });
+
+  it('Mon espace, Saisir une dépense, École et Extra-scolaire l’utilisent, sans paragraphes « Libellé : montant »', () => {
+    for (const fichier of ['mon-espace.js', 'saisie.js', 'budget-a-part.js']) {
+      const script = lire('js', fichier);
+      assert.match(script, /encartMontants\(/, fichier);
+      assert.doesNotMatch(script, /solde__restant/, `${fichier} : l’ancien encart a disparu`);
+    }
+  });
+
+  it('le CSS aligne les montants à droite, aère les lignes et sépare la dernière par un trait', () => {
+    const css = lire('commun.css');
+    assert.match(css, /\.solde__ligne \{[^}]*justify-content: space-between/);
+    assert.match(css, /\.solde__ligne dd \{[^}]*text-align: right/);
+    assert.match(css, /\.solde__liste \{[^}]*gap: var\(--mg-b-size-12\)/);
+    assert.match(css, /\.solde__ligne--final \{[^}]*border-top: var\(--mg-b-size-border\) solid var\(--mg-b-color-neutral-30\)/);
+    assert.match(css, /\.solde__ligne--final \{[^}]*font-size: var\(--mg-b-font-size-h3\)/);
   });
 });

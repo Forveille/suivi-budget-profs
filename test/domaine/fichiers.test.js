@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assainirNomFichier, verifierFichier, cheminDocument, cheminRebut,
@@ -91,4 +91,19 @@ test('verifierFichier refuse une taille non numérique ou négative', () => {
     const erreur = erreurDe(() => verifierFichier({ nomOrigine: 'a.pdf', typeMime: 'x', taille }));
     assert.equal(erreur.statut, 400);
   }
+});
+
+describe('typeApercu : quels justificatifs s’affichent dans la page', async () => {
+  const { typeApercu } = await import('../../src/domaine/fichiers.js');
+
+  it('should afficher les PDF et les images, d’après l’extension vérifiée à l’envoi', () => {
+    assert.equal(typeApercu('Facture Été.PDF'), 'application/pdf');
+    assert.equal(typeApercu('photo.png'), 'image/png');
+    assert.equal(typeApercu('ticket.jpg'), 'image/jpeg');
+    assert.equal(typeApercu('ticket.jpeg'), 'image/jpeg');
+  });
+
+  it('should laisser les autres fichiers en téléchargement', () => {
+    for (const nom of ['devis.docx', 'tableau.xlsx', 'page.html', 'sans-extension', '']) assert.equal(typeApercu(nom), null, nom);
+  });
 });

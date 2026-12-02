@@ -149,12 +149,53 @@ div.formulaire-en-ligne {
   margin: 0;
 }
 
-.solde__restant {
+/* Encart d'un solde ou d'un budget (encart.js) : libellés à gauche, montants alignés à droite, lignes aérées. */
+.solde__liste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-b-size-12);
+  max-width: 48rem;
+  margin: 0;
+}
+
+.solde__ligne {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--mg-b-size-24);
+}
+
+.solde__ligne dt,
+.solde__ligne dd {
+  margin: 0;
+}
+
+.solde__ligne dd {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ce qui suit la liste (avertissement, lien) ne lui colle pas : mg-card ignore l'espacement de la carte. */
+.solde > .solde__liste ~ * {
+  margin-top: var(--mg-b-size-16);
+}
+
+/* La dernière ligne (Restant, Reste) : séparée par un trait, plus grande et en gras. */
+.solde__ligne--final {
+  padding-top: var(--mg-b-size-12);
+  border-top: var(--mg-b-size-border) solid var(--mg-b-color-neutral-30);
   font-size: var(--mg-b-font-size-h3);
+  font-weight: bold;
 }
 
 .saisie {
   max-width: 64rem;
+}
+
+/* Une ligne d'air entre « Bonjour … » et le choix de l'année (Mon espace). */
+.salutation {
+  margin-bottom: var(--mg-b-size-24);
 }
 
 .choix-annee {
@@ -164,7 +205,8 @@ div.formulaire-en-ligne {
 
 /*
  * Rose de l'école, voulu par la gestionnaire pour l'en-tête et le pied des tableaux marqués « tableau-rose »
- * (Professeurs et comptes, Effectifs par professeur, Les professeurs, Tranche 2, dépenses de l’école et extra-scolaires) : la seule couleur hors
+ * (Professeurs et comptes, Effectifs par professeur, Les professeurs, Tranche 2, dépenses de l’école et extra-scolaires,
+ * Mes dépenses de « Mon espace ») : la seule couleur hors
  * design system, écrite ici une fois.
  * Rose pâle : le texte reste foncé pour rester lisible.
  */
@@ -184,6 +226,48 @@ mg-table::part(restant-negatif) {
    mg-table réécrit le part des lignes ; chaque professeur occupe deux lignes, la sienne puis ses dépenses : c'est l'impaire. */
 mg-table.tableau-professeurs::part(row-odd) {
   background: var(--mg-b-color-red-20);
+}
+
+/* Aperçu d'un justificatif (apercu.js) : l'image tient dans la fenêtre ; un clic la montre en taille réelle. */
+.apercu {
+  max-height: 70vh;
+  overflow: auto;
+  text-align: center;
+}
+
+.apercu__loupe {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.apercu__image {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 auto;
+}
+
+.apercu--taille-reelle .apercu__loupe {
+  cursor: zoom-out;
+}
+
+.apercu--taille-reelle .apercu__image {
+  max-width: none;
+  max-height: none;
+}
+
+/* Les liens de la fenêtre d'aperçu (Ouvrir en grand, Télécharger) ne se touchent pas. */
+.apercu__action {
+  margin-right: var(--mg-b-size-16);
+}
+
+.apercu__pdf {
+  display: block;
+  width: 100%;
+  height: 70vh;
+  border: 0;
 }
 
 .totaux {

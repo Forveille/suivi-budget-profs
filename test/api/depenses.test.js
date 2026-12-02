@@ -343,6 +343,28 @@ describe('routes dépenses', () => {
       assert.equal(reponse.body, '%PDF-1.4 contenu');
     });
 
+    it('?apercu=1 affiche un PDF ou une image dans la page, avec le type tiré de l’extension', async () => {
+      const voir = async (fichier) => {
+        const cree = (await creer(champsValides(), [fichier])).json();
+        return app.inject({ method: 'GET', url: `/api/depenses/${cree._id}/document?apercu=1`, headers: { cookie } });
+      };
+      const pdfVu = await voir(pdf());
+      assert.equal(pdfVu.statusCode, 200);
+      assert.equal(pdfVu.headers['content-disposition'], "inline; filename*=UTF-8''Facture%20%C3%89t%C3%A9.pdf");
+      assert.equal(pdfVu.headers['content-type'], 'application/pdf');
+      // Le type déclaré par le navigateur à l'envoi n'est pas cru : c'est l'extension qui décide.
+      const image = await voir(pdf({ nomOrigine: 'ticket.png', typeMime: 'text/html', contenu: 'PNG' }));
+      assert.equal(image.headers['content-disposition'], "inline; filename*=UTF-8''ticket.png");
+      assert.equal(image.headers['content-type'], 'image/png');
+      assert.equal(image.headers['x-content-type-options'], 'nosniff');
+    });
+
+    it('?apercu=1 laisse un fichier Word ou Excel en téléchargement', async () => {
+      const cree = (await creer(champsValides(), [pdf({ nomOrigine: 'devis.docx', typeMime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })])).json();
+      const reponse = await app.inject({ method: 'GET', url: `/api/depenses/${cree._id}/document?apercu=1`, headers: { cookie } });
+      assert.equal(reponse.headers['content-disposition'], "attachment; filename*=UTF-8''devis.docx");
+    });
+
     it('échappe les apostrophes et parenthèses du nom dans l’en-tête', async () => {
       const cree = (await creer(champsValides(), [pdf({ nomOrigine: "L'été (copie).pdf" })])).json();
       const reponse = await app.inject({ method: 'GET', url: `/api/depenses/${cree._id}/document`, headers: { cookie } });

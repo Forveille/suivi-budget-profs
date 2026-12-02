@@ -1,6 +1,8 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherNavigation, creer, enEuros, exigerRole } from './commun.js';
 import { anneesProposees, decrireDotation, libelleTranche2, lienDocument, restantEnAlerte, salutation, sansDotation } from './calculs.js';
+import { boutonApercu, peutApercevoir } from './apercu.js';
+import { encartMontants } from './encart.js';
 
 const moi = await exigerRole('professeur');
 afficherNavigation('mon-espace', moi);
@@ -18,22 +20,21 @@ let numeroChargement = 0;
 // ---------------------------------------------------------------- Dessin
 
 function encartSolde() {
-  const carte = creer('mg-card', { class: 'solde' });
-  const restant = creer('p', { class: 'solde__restant' }, 'Restant : ');
-  restant.append(restantEnAlerte(espace.restant) ? creer('span', { class: 'solde__alerte' }, euros(espace.restant)) : document.createTextNode(euros(espace.restant)));
-  carte.append(
-    creer('p', {}, `Tranche 1 (janvier) : ${libelleTranche2(espace.tranche1Etat, espace.tranche1)}`),
-    creer('p', {}, `Tranche 2 (septembre) : ${libelleTranche2(espace.tranche2Etat, espace.tranche2)}`),
-    creer('p', {}, sansDotation(espace) ? 'Aucune dotation enregistrée pour cette année.' : `Dotation de l’année : ${decrireDotation(espace)}`),
-    creer('p', {}, `Déjà dépensé : ${euros(espace.depense)}`),
-    restant,
-  );
-  return carte;
+  return encartMontants({
+    lignes: [
+      ['Tranche 1 (janvier)', libelleTranche2(espace.tranche1Etat, espace.tranche1)],
+      ['Tranche 2 (septembre)', libelleTranche2(espace.tranche2Etat, espace.tranche2)],
+      ['Dotation de l’année', sansDotation(espace) ? 'aucune enregistrée' : decrireDotation(espace)],
+      ['Déjà dépensé', euros(espace.depense)],
+    ],
+    final: { libelle: 'Restant', valeur: euros(espace.restant), alerte: restantEnAlerte(espace.restant) },
+  });
 }
 
 function ligneDepense(depense) {
   const justificatif = creer('td');
   if (depense.document) {
+    if (peutApercevoir(depense.document)) justificatif.append(boutonApercu(lienDocument(depense._id), depense.document.nomOrigine), ' ');
     justificatif.append(creer('a', { href: lienDocument(depense._id) }, `Télécharger ${depense.document.nomOrigine}`));
   } else {
     justificatif.append(document.createTextNode('aucun justificatif'));
@@ -45,7 +46,7 @@ function ligneDepense(depense) {
 
 /** Un `mg-table` portant sa table native : il lui faut sa table dès l'insertion. */
 function tableDepenses() {
-  const conteneur = creer('mg-table', { 'full-width': '' });
+  const conteneur = creer('mg-table', { 'full-width': '', class: 'tableau-rose' });
   const table = creer('table');
   table.append(creer('caption', {}, `Mes dépenses de l’année ${espace.annee}`));
   const entete = creer('tr');
@@ -54,7 +55,12 @@ function tableDepenses() {
   enTete.append(entete);
   const corps = creer('tbody');
   corps.append(...espace.depenses.map(ligneDepense));
-  table.append(enTete, corps);
+  // Le total dépensé vient du serveur (le même que « Déjà dépensé ») : jamais recalculé ici.
+  const total = creer('tr');
+  total.append(creer('th', { scope: 'row' }, 'Total'), creer('td'), creer('td', {}, euros(espace.depense)), creer('td'));
+  const pied = creer('tfoot');
+  pied.append(total);
+  table.append(enTete, corps, pied);
   conteneur.append(table);
   return conteneur;
 }

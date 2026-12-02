@@ -12,6 +12,18 @@ function detacherExtension(nom) {
   return { base: nom.slice(0, correspondance.index), extension: correspondance[1].toLowerCase() };
 }
 
+/** Les justificatifs qu'un navigateur sait afficher dans la page : extension → type envoyé. */
+const TYPES_APERCU = Object.freeze({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' });
+
+/**
+ * Le type sous lequel afficher un justificatif dans la page (aperçu), ou `null` s'il ne s'affiche pas
+ * (Word, Excel) et reste en téléchargement. Tiré de l'extension, vérifiée à l'envoi, et jamais du type
+ * déclaré par le navigateur : un fichier ne s'affiche ainsi que comme une image ou un PDF.
+ */
+export function typeApercu(nomOrigine) {
+  return TYPES_APERCU[detacherExtension(String(nomOrigine ?? '')).extension] ?? null;
+}
+
 export function assainirNomFichier(nom) {
   const { base, extension } = detacherExtension(nom);
   const assaini = base
