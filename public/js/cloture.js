@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { CHAMPS_TAUX, construireChoix, ecartEffectifs, lireEffectif, lireTaux, montantForceSaisi, nommerProfesseurs, saisieEnEuros, versCentimes } from './calculs.js';
+import { CHAMPS_TAUX, construireChoix, ecartEffectifs, lignesRecapitulatif, lireEffectif, lireTaux, montantForceSaisi, nommerProfesseurs, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('cloture', moi);
@@ -21,6 +21,9 @@ let preparation = null;
 let controles = new Map();
 /** Les cellules de l'aperçu, par identifiant de professeur. */
 let apercus = new Map();
+/** Les cellules de la ligne Total : élèves et tranche 1, tirés de l'aperçu du serveur. */
+let totalEleves = creer('span', {}, '—');
+let totalTranche1 = creer('span', {}, '—');
 let champEleves = null;
 let champMontant = null;
 /** Le montant calculé que le champ « Montant alloué » affiche (centimes) ; `null` avant le premier aperçu. */
@@ -60,22 +63,22 @@ function lireEcole() {
 function viderApercu(message) {
   par('apercu-annee').replaceChildren(creer('p', { class: 'aide' }, message));
   for (const cellule of apercus.values()) cellule.textContent = '—';
+  totalEleves.textContent = '—';
+  totalTranche1.textContent = '—';
 }
 
 function dessinerApercu(vue) {
   const liste = creer('dl', { class: 'detail-annee' });
-  const ajouter = (terme, valeur) => liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
-  ajouter('Montant alloué', vue.montantAlloueForce === null ? euros(vue.montantAlloue) : `${euros(vue.montantAlloue)} (forcé, calcul : ${euros(vue.montantCalcule)})`);
-  ajouter('Budget École', euros(vue.administratif));
-  ajouter('Budget Professeurs (à partager en 2 tranches)', `${euros(vue.aPartager)} (Montant alloué - Budget École)`);
-  ajouter('Tranche 1 (janvier, 75 %)', euros(vue.enveloppe1));
-  ajouter('Tranche 2 (septembre, 25 %)', euros(vue.enveloppe2));
-  ajouter('Budget Extra-scolaire', vue.extraScolaire === null ? '—' :`${euros(vue.extraScolaire)} (à part du montant alloué)`);
+  // Le même récapitulatif que l'administration, sur l'aperçu calculé par le serveur.
+  for (const [terme, valeur] of lignesRecapitulatif(vue)) liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
   const contenu = [liste];
   const ecart = ecartEffectifs(vue.elevesTranche1Total, vue.elevesEcole);
   if (ecart) contenu.push(creer('mg-message', { variant: 'warning' }, `Tranche 1 : ${ecart}.`));
   par('apercu-annee').replaceChildren(...contenu);
   for (const { professeurId, part1 } of vue.lignes) apercus.get(professeurId).textContent = euros(part1);
+  // Totaux de l'aperçu : l'effectif compté par le serveur, et la somme des parts qu'il a calculées.
+  totalEleves.textContent = String(vue.elevesTranche1Total);
+  totalTranche1.textContent = euros(vue.lignes.reduce((somme, { part1 }) => somme + part1, 0));
   afficherMontantCalcule(vue);
 }
 
@@ -124,7 +127,7 @@ function programmerApercu() {
 // ---------------------------------------------------------------- Dessin
 
 function construireTable(lignes, anneeCible) {
-  const conteneur = creer('mg-table', { 'full-width': '' });
+  const conteneur = creer('mg-table', { 'full-width': '', class: 'tableau-rose' });
   const table = creer('table');
   table.append(creer('caption', {}, `Effectifs de janvier ${anneeCible}`));
   const entete = creer('tr');
@@ -133,7 +136,16 @@ function construireTable(lignes, anneeCible) {
   enTete.append(entete);
   const corps = creer('tbody');
   corps.append(...lignes);
-  table.append(enTete, corps);
+  totalEleves = creer('span', {}, '—');
+  totalTranche1 = creer('span', {}, '—');
+  const total = creer('tr');
+  const [celluleEleves, celluleTranche1] = [creer('td'), creer('td')];
+  celluleEleves.append(totalEleves);
+  celluleTranche1.append(totalTranche1);
+  total.append(creer('th', { scope: 'row' }, 'Total'), celluleEleves, celluleTranche1);
+  const pied = creer('tfoot');
+  pied.append(total);
+  table.append(enTete, corps, pied);
   conteneur.append(table);
   return conteneur;
 }
@@ -169,7 +181,7 @@ function dessiner() {
   apercus = new Map();
   const { anneeSource, anneeCible, lignes, elevesEcolePropose } = preparation;
 
-  const ecole = creer('div', { class: 'ajout' });
+  const ecole = creer('div', { class: 'ajout formulaire-en-ligne' });
   champEleves = creer('mg-input-numeric', { identifier: 'eleves-ecole', label: `Élèves de l’école en ${anneeCible}`, type: 'integer', min: '0', required: '' });
   champEleves.value = elevesEcolePropose;
   champMontant = creer('mg-input-numeric', {

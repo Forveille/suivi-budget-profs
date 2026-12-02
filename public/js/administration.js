@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { CHAMPS_TAUX, decrireDotation, ecartEffectifs, libelleEnveloppe2, libellesMotif, lireEffectif, lireTaux, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
+import { CHAMPS_TAUX, decrireDotation, ecartEffectifs, libellesMotif, lignesRecapitulatif, lireEffectif, lireTaux, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -66,8 +66,9 @@ function ligneProfesseur(professeur) {
 }
 
 /** Un `mg-table` portant sa table native : il lui faut sa table dès l'insertion, d'où sa création ici. */
-function construireTable(legende, titres, lignes, messageVide) {
-  const conteneur = creer('mg-table', { 'full-width': '' });
+/** `classe` marque le mg-table (style) ; `pied`, une ligne posée dans un vrai pied de tableau (`tfoot`). */
+function construireTable(legende, titres, lignes, messageVide, { classe = null, pied = null } = {}) {
+  const conteneur = creer('mg-table', classe ? { 'full-width': '', class: classe } : { 'full-width': '' });
   const table = creer('table');
   table.append(creer('caption', {}, legende));
   const entete = creer('tr');
@@ -83,6 +84,11 @@ function construireTable(legende, titres, lignes, messageVide) {
   }
   corps.append(...lignes);
   table.append(corps);
+  if (pied) {
+    const tfoot = creer('tfoot');
+    tfoot.append(pied);
+    table.append(tfoot);
+  }
   conteneur.append(table);
   return conteneur;
 }
@@ -93,6 +99,7 @@ function dessinerProfesseurs() {
     ['Nom', 'Prénom', 'État', 'Compte', 'Actions'],
     professeurs.map(ligneProfesseur),
     'Aucun professeur pour le moment.',
+    { classe: 'tableau-rose' },
   ));
 }
 
@@ -266,19 +273,7 @@ function dessinerDetail() {
   const detail = par('detail-annee');
   const v = vueAnnee;
   const liste = creer('dl', { class: 'detail-annee' });
-  const ajouter = (terme, valeur) => liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
-  // Les taux affichés sont ceux de l'année, reçus du serveur : jamais de chiffre en dur.
-  const parEleve = (taux) => `nombre d'élèves dans l'école * ${saisieEnEuros(taux)}`;
-  const alloue = v.montantAlloueForce === null || v.montantAlloue === null
-    ? `${euros(v.montantAlloue)} (${parEleve(v.taux.tauxParEleve)})`
-    : `${euros(v.montantAlloue)} (forcé, calcul (${parEleve(v.taux.tauxParEleve)}): ${euros(v.montantCalcule)})`;
-  ajouter('Montant alloué', alloue);
-  ajouter('Budget École', `${euros(v.administratif)} (${parEleve(v.taux.tauxAdministratif)})`);
-  ajouter('Budget Extra-scolaire', v.extraScolaire === null ? euros(null) : `${euros(v.extraScolaire)} (${parEleve(v.taux.tauxExtraScolaire)})`);
-  ajouter('À partager entre professeurs en 2 tranches', euros(v.aPartager));
-  ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
-  const enveloppe2 = v.enveloppe2 === null ? euros(null) : libelleEnveloppe2(v.enveloppe2, v.reversements);
-  ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? enveloppe2 : `${enveloppe2}, non répartie`);
+  for (const [terme, valeur] of lignesRecapitulatif(v)) liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
   const contenu = [liste];
   const ecart = ecartEffectifs(v.elevesTranche1Total, v.elevesEcole);
   if (ecart) contenu.push(creer('mg-message', { variant: 'warning' }, `Tranche 1 : ${ecart}.`));
@@ -352,12 +347,12 @@ async function chargerDotations() {
   dessinerDetail();
   lignesDotations = vue.lignes.map(ligneDotation);
   const lignes = lignesDotations.map(({ tr }) => tr);
-  if (lignes.length > 0) lignes.push(ligneTotal());
   tableDotations.replaceChildren(construireTable(
     `Effectifs et dotations de l’année ${annee}`,
     ['Professeur', 'Élèves T1', 'Élèves T2', 'Tranche 1', 'Tranche 2', 'Dotation totale'],
     lignes,
     'Aucun professeur actif : ajoutez-en un ci-dessus.',
+    { classe: 'tableau-rose', pied: lignes.length > 0 ? ligneTotal() : null },
   ));
   champMotifDotations.value = '';
   marquerMotif(champMotifDotations, false);

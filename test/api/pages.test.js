@@ -43,6 +43,8 @@ const COULEUR_NOMMEE = new RegExp(`(?<![\\w-])(?:${COULEURS_NOMMEES.join('|')})(
 // Un `#` d'ancre (`href="#cafe"`) n'est pas une couleur.
 const COULEUR_HEXA = /(?<!href=["'])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/i;
 const COULEUR_FONCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+/** La seule couleur hors design system, demandée par la gestionnaire : en-tête et pied des tableaux d'effectifs. */
+const DECLARATION_ROSE_ECOLE = 'background-color: pink;';
 
 describe('pages du front', () => {
   let app;
@@ -152,7 +154,8 @@ describe('règles du design system sur public/', () => {
     const texte = fichiers.filter((chemin) => EXTENSIONS_TEXTE.has(extname(chemin)));
     assert.ok(texte.length > 0);
     for (const fichier of texte) {
-      const source = readFileSync(fichier, 'utf8');
+      // Seule exception, voulue par la gestionnaire : le rose de l'école, déclaré une fois dans commun.css.
+      const source = readFileSync(fichier, 'utf8').replace(DECLARATION_ROSE_ECOLE, '');
       assert.doesNotMatch(source, COULEUR_HEXA, `${nomRelatif(fichier)} contient une couleur hexadécimale`);
       assert.doesNotMatch(source, COULEUR_FONCTION, `${nomRelatif(fichier)} contient une couleur fonctionnelle (rgb, hsl…)`);
       assert.doesNotMatch(source, /prefers-color-scheme/, `${nomRelatif(fichier)} : thème clair uniquement`);
@@ -162,7 +165,8 @@ describe('règles du design system sur public/', () => {
   it('aucune couleur nommée dans les valeurs CSS (fichiers .css et blocs <style>)', () => {
     for (const fichier of fichiers) {
       for (const css of cssDe(fichier)) {
-        for (const [, valeur] of sansCommentaires(css).matchAll(/:\s*([^;{}]+)/g)) {
+        // Seule exception, voulue par la gestionnaire : le rose (pink) des tableaux d'effectifs.
+        for (const [, valeur] of sansCommentaires(css).replace(DECLARATION_ROSE_ECOLE, '').matchAll(/:\s*([^;{}]+)/g)) {
           assert.doesNotMatch(valeur, COULEUR_NOMMEE, `${nomRelatif(fichier)} : couleur nommée dans « ${valeur.trim()} »`);
         }
       }
@@ -365,11 +369,25 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
     }
   });
 
-  it('administration.html : tous les mg-form portent label-on-top', () => {
+  it('administration.html : tous les mg-form portent label-on-top, sauf celui de l’année (libellés en ligne)', () => {
     for (const page of ['administration', 'amorcage', 'saisie']) {
       for (const [balise] of readFileSync(join(DOSSIER_PUBLIC, `${page}.html`), 'utf8').matchAll(/<mg-form\b[^>]*>/g)) {
+        if (balise.includes('id="formulaire-annee"')) continue;
         assert.match(balise, /\slabel-on-top[\s>]/, `${page}.html : ${balise}`);
       }
+    }
+  });
+
+  it('administration.html : formulaire de l’année avec libellé et champ sur une ligne, sauf le motif', () => {
+    const page = readFileSync(join(DOSSIER_PUBLIC, 'administration.html'), 'utf8');
+    const formulaire = page.match(/<mg-form\b[^>]*id="formulaire-annee"[^>]*>[\s\S]*?<\/mg-form>/)[0];
+    assert.doesNotMatch(formulaire.match(/<mg-form\b[^>]*>/)[0], /\slabel-on-top[\s>]/, 'le formulaire ne met pas tous les libellés au-dessus');
+    assert.match(formulaire.match(/<mg-form\b[^>]*>/)[0], /class="formulaire-en-ligne"/);
+    // La colonne des libellés s'élargit par la variable de mg-input, pour qu'aucun libellé ne passe sur deux lignes.
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8'), /\.formulaire-en-ligne > \* \{\s*--mg-c-input-title-width: \d+rem;/);
+    for (const [balise] of formulaire.matchAll(/<mg-input-[a-z]+\b[^>]*>/g)) {
+      if (balise.includes('identifier="motif-annee"')) assert.match(balise, /\slabel-on-top[\s>]/, 'le motif garde son libellé au-dessus');
+      else assert.doesNotMatch(balise, /\slabel-on-top[\s>]/, balise);
     }
   });
 });
@@ -947,16 +965,15 @@ describe('écran « Extra-scolaire » (budget à part : élèves × extra-scolai
 });
 
 describe('récapitulatifs du calcul de l’année (administration, création d’année)', () => {
-  for (const fichier of ['administration.js', 'cloture.js']) {
-    it(`${fichier} : « Budget École » puis « Budget Extra-scolaire », à part du montant alloué`, () => {
-      const script = readFileSync(join(DOSSIER_PUBLIC, 'js', fichier), 'utf8');
-      const ecole = script.indexOf("ajouter('Budget École', ");
-      const extra = script.indexOf("ajouter('Budget Extra-scolaire', ");
-      assert.ok(ecole > 0 && extra > ecole, 'les deux lignes, dans cet ordre');
-      assert.ok(script.slice(extra, script.indexOf('\n', extra)).includes('extraScolaire'), 'valeur venue de l’API');
-      assert.doesNotMatch(script, /ajouter\('École'/);
-    });
-  }
+  // Les deux écrans partagent lignesRecapitulatif (calculs.js) : les libellés s'y vérifient une fois.
+  it('lignesRecapitulatif : « Budget École » puis « Budget Extra-scolaire », valeur venue de l’API', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'calculs.js'), 'utf8');
+    const ecole = script.indexOf("['Budget École', ");
+    const extra = script.indexOf("['Budget Extra-scolaire', ");
+    assert.ok(ecole > 0 && extra > ecole, 'les deux lignes, dans cet ordre');
+    assert.ok(script.slice(extra, script.indexOf('\n', extra)).includes('extraScolaire'), 'valeur venue de l’API');
+    assert.doesNotMatch(script, /\['École'/);
+  });
 });
 
 describe('menu du gestionnaire : liens parents et enfants', () => {
@@ -1010,8 +1027,9 @@ describe('textes relus après le renommage du menu', () => {
     }
   });
 
-  it('le récapitulatif de l’administration accorde « professeurs »', () => {
-    assert.ok(lire('js', 'administration.js').includes("ajouter('À partager entre professeurs en 2 tranches'"));
+  it('le récapitulatif de l’administration nomme le « Budget Professeurs »', () => {
+    assert.ok(lire('js', 'calculs.js').includes("['Budget Professeurs (à partager en 2 tranches)'"));
+    assert.doesNotMatch(lire('js', 'calculs.js'), /entre professeur en/);
   });
 
   it('la page Extra-scolaire donne un exemple de libellé extra-scolaire, pas celui de l’école', () => {
@@ -1054,7 +1072,8 @@ describe('taux par élève : saisis et affichés, jamais écrits en dur', async 
     for (const { identifiant } of CHAMPS_TAUX) assert.match(page, new RegExp(`<mg-input-numeric identifier="${identifiant}"[^>]*type="decimal"`), identifiant);
     const script = lire('js', 'administration.js');
     assert.match(script, /lireTaux\(/);
-    for (const cle of ['tauxParEleve', 'tauxAdministratif', 'tauxExtraScolaire']) assert.ok(script.includes(`v.taux.${cle}`), cle);
+    const calculs = lire('js', 'calculs.js');
+    for (const cle of ['tauxParEleve', 'tauxAdministratif', 'tauxExtraScolaire']) assert.ok(calculs.includes(`v.taux.${cle}`), cle);
   });
 
   it('« Créer l’année suivante » propose les taux de l’année en cours et les envoie', () => {
@@ -1084,5 +1103,129 @@ describe('« Créer l’année suivante » : montant alloué affiché dès la sa
     assert.match(script, /montantForceSaisi\(/);
     assert.match(script, /champMontant\.value = saisieEnEuros\(vue\.montantCalcule\)/);
     assert.doesNotMatch(script, /Laissez vide pour le calcul/);
+  });
+});
+
+describe('« Créer l’année suivante » : libellés et champs alignés comme dans l’administration', () => {
+  it('les champs de l’école portent la classe des formulaires aux libellés en ligne', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'cloture.js'), 'utf8');
+    assert.ok(script.includes("const ecole = creer('div', { class: 'ajout formulaire-en-ligne' });"));
+  });
+});
+
+describe('récapitulatif du calcul de l’année : identique dans l’administration et la création d’année', async () => {
+  const { lignesRecapitulatif } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const n = (lignes) => lignes.map(([terme, valeur]) => [terme, valeur.replace(/\s/g, ' ')]);
+  const VUE = {
+    taux: { tauxParEleve: 5250, tauxAdministratif: 1250, tauxExtraScolaire: 4250 },
+    montantAlloueForce: null, montantAlloue: 735000, montantCalcule: 735000, administratif: 175000, aPartager: 560000,
+    enveloppe1: 420000, enveloppe2: 140000, reversements: [], elevesTranche1Total: 140, tranche2Repartie: false, extraScolaire: 595000,
+  };
+
+  it('lignesRecapitulatif : chaque montant avec son calcul, aux taux de l’année', () => {
+    assert.deepEqual(n(lignesRecapitulatif(VUE)), [
+      ['Montant alloué', '7 350,00 € (nombre d\'élèves dans l\'école * 52.50)'],
+      ['Budget École', '1 750,00 € (nombre d\'élèves dans l\'école * 12.50)'],
+      ['Budget Professeurs (à partager en 2 tranches)', '5 600,00 € (Montant alloué - Budget École)'],
+      ['Tranche 1 (janvier, 75 %)', '4 200,00 €'],
+      ['Tranche 2 (septembre, 25 %)', '1 400,00 €, non répartie'],
+      ['Budget Extra-scolaire', '5 950,00 € (nombre d\'élèves dans l\'école * 42.50)'],
+    ]);
+  });
+
+  it('lignesRecapitulatif : montant forcé, reversement, et « À saisir » sans élèves', () => {
+    const lignes = n(lignesRecapitulatif({ ...VUE, montantAlloueForce: 800000, montantAlloue: 800000, reversements: [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }], tranche2Repartie: true }));
+    assert.equal(lignes[0][1], '8 000,00 € (forcé, calcul (nombre d\'élèves dans l\'école * 52.50): 7 350,00 €)');
+    assert.equal(lignes[4][1], '1 400,00 € + 150,00 € reversés par Paul Durand pour fermeture de classe');
+    const vide = n(lignesRecapitulatif({ ...VUE, montantAlloue: null, montantCalcule: null, administratif: null, aPartager: null, enveloppe1: null, enveloppe2: null, extraScolaire: null, elevesTranche1Total: 0 }));
+    assert.deepEqual(vide.map(([, valeur]) => valeur.split(' (')[0]), ['À saisir', 'À saisir', 'À saisir', 'À saisir', 'À saisir', 'À saisir']);
+  });
+
+  it('les deux écrans dessinent leur récapitulatif avec lignesRecapitulatif, sous un espace de deux lignes', () => {
+    for (const fichier of ['administration.js', 'cloture.js']) {
+      assert.match(readFileSync(join(DOSSIER_PUBLIC, 'js', fichier), 'utf8'), /lignesRecapitulatif\(/, fichier);
+    }
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8'), /\.detail-annee \{[^}]*margin-top: var\(--mg-b-size-40\)/);
+  });
+});
+
+describe('« Créer l’année suivante » : ligne Total du tableau des professeurs', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'cloture.js'), 'utf8');
+
+  it('le tableau a un pied « Total » (en-tête de ligne), avec le total des élèves et de la tranche 1', () => {
+    assert.match(script, /creer\('tfoot'\)/);
+    assert.match(script, /creer\('th', \{ scope: 'row' \}, 'Total'\)/);
+  });
+
+  it('les totaux viennent de l’aperçu du serveur, et s’effacent avec lui', () => {
+    const dessin = script.slice(script.indexOf('function dessinerApercu'), script.indexOf('function afficherMontantCalcule'));
+    assert.match(dessin, /totalEleves\.textContent = String\(vue\.elevesTranche1Total\)/);
+    assert.match(dessin, /totalTranche1\.textContent = euros\(vue\.lignes\.reduce\(/);
+    const vider = script.slice(script.indexOf('function viderApercu'), script.indexOf('function dessinerApercu'));
+    assert.match(vider, /totalEleves\.textContent = '—'/);
+    assert.match(vider, /totalTranche1\.textContent = '—'/);
+  });
+});
+
+describe('tableaux d’effectifs : en-tête et pied au rose de l’école', () => {
+  const css = readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8');
+
+  it('le rose (pink) est écrit une seule fois, dans une seule déclaration', () => {
+    assert.equal(css.split(DECLARATION_ROSE_ECOLE).length - 1, 1);
+    assert.equal((sansCommentaires(css).match(/\bpink\b/gi) ?? []).length, 1, 'jamais répété en dur');
+    assert.doesNotMatch(css, /#EB0B6C/i, 'l’ancien rose a disparu');
+  });
+
+  it('en-tête et pied des tableaux marqués « tableau-rose » : fond rose pâle, texte foncé', () => {
+    for (const part of ['header-cell', 'footer-cell']) {
+      assert.ok(css.includes(`mg-table.tableau-rose::part(${part})`), part);
+    }
+    const regle = css.slice(css.indexOf('mg-table.tableau-rose::part(header-cell)'));
+    const corps = regle.slice(0, regle.indexOf('}'));
+    assert.ok(corps.includes(DECLARATION_ROSE_ECOLE), 'fond rose');
+    assert.ok(corps.includes('color: var(--mg-b-color-dark);'), 'texte foncé, lisible sur le rose pâle');
+  });
+
+  it('« Effectifs par professeur » et « Les professeurs » portent la marque, et leur Total est un vrai pied de tableau', () => {
+    const administration = readFileSync(join(DOSSIER_PUBLIC, 'js', 'administration.js'), 'utf8');
+    assert.match(administration, /classe: 'tableau-rose'/);
+    assert.match(administration, /pied: lignes\.length > 0 \? ligneTotal\(\) : null/);
+    assert.doesNotMatch(administration, /lignes\.push\(ligneTotal\(\)\)/, 'le Total n’est plus une ligne du corps');
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'js', 'cloture.js'), 'utf8'), /creer\('mg-table', \{ 'full-width': '', class: 'tableau-rose' \}\)/);
+  });
+});
+
+describe('« Professeurs et comptes » : ligne du haut au rose, comme les tableaux d’effectifs', () => {
+  it('le tableau des professeurs porte la même marque que les tableaux d’effectifs', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'administration.js'), 'utf8');
+    const dessin = script.slice(script.indexOf('function dessinerProfesseurs'), script.indexOf('async function chargerProfesseurs'));
+    assert.match(dessin, /\{ classe: 'tableau-rose' \}/);
+  });
+});
+
+describe('« Tranche 2 (septembre) » : en-tête et pied roses, ligne Total', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'tranche2.js'), 'utf8');
+
+  it('le tableau porte la marque rose et un pied « Total » (en-tête de ligne)', () => {
+    assert.match(script, /creer\('mg-table', \{ 'full-width': '', class: 'tableau-rose' \}\)/);
+    assert.match(script, /creer\('tfoot'\)/);
+    assert.match(script, /creer\('th', \{ scope: 'row' \}, 'Total'\)/);
+  });
+
+  it('les totaux de septembre et de la tranche 2 viennent de l’aperçu du serveur, et s’effacent avec lui', () => {
+    const dessin = script.slice(script.indexOf('function dessinerApercu'), script.indexOf('async function actualiserApercu'));
+    assert.match(dessin, /totalSeptembre\.textContent = String\(apercu\.elevesTranche2Total\)/);
+    assert.match(dessin, /totalTranche2\.textContent = euros\(total\)/);
+    const effacer = script.slice(script.indexOf('function effacerApercu'), script.indexOf('function dessinerApercu'));
+    assert.match(effacer, /totalSeptembre\.textContent = '—'/);
+    assert.match(effacer, /totalTranche2\.textContent = '—'/);
+  });
+});
+
+describe('pages École et Extra-scolaire : tableau des dépenses aux en-tête et pied roses', () => {
+  it('le tableau des dépenses porte la marque rose, et garde son pied « Total »', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'budget-a-part.js'), 'utf8');
+    assert.match(script, /creer\('mg-table', \{ 'full-width': '', class: 'tableau-rose' \}\)/);
+    assert.match(script, /creer\('tfoot'\)/);
   });
 });

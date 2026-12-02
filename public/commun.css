@@ -106,6 +106,18 @@ body {
   padding-top: var(--mg-b-size-16);
 }
 
+/* Formulaire aux libellés en ligne : une colonne de libellés assez large pour tenir sur une ligne. */
+.formulaire-en-ligne > * {
+  --mg-c-input-title-width: 34rem;
+}
+
+/* Hors mg-form (création de l'année), le même espacement entre les lignes que dans un mg-form. */
+div.formulaire-en-ligne {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-b-size-16);
+}
+
 .ajout {
   margin-top: var(--mg-b-size-16);
 }
@@ -150,6 +162,18 @@ body {
   margin-bottom: var(--mg-b-size-24);
 }
 
+/*
+ * Rose de l'école, voulu par la gestionnaire pour l'en-tête et le pied des tableaux marqués « tableau-rose »
+ * (Professeurs et comptes, Effectifs par professeur, Les professeurs, Tranche 2, dépenses de l’école et extra-scolaires) : la seule couleur hors
+ * design system, écrite ici une fois.
+ * Rose pâle : le texte reste foncé pour rester lisible.
+ */
+mg-table.tableau-rose::part(header-cell),
+mg-table.tableau-rose::part(footer-cell) {
+  background-color: pink;
+  color: var(--mg-b-color-dark);
+}
+
 /* Restant négatif : la couleur d'alerte du design system, atteinte par le part posé sur la cellule. */
 mg-table::part(restant-negatif) {
   color: var(--mg-b-color-danger);
@@ -183,6 +207,8 @@ mg-table.tableau-professeurs::part(row-odd) {
   grid-template-columns: max-content max-content;
   gap: var(--mg-b-size-4) var(--mg-b-size-16);
   margin: var(--mg-b-size-16) 0;
+  /* Deux lignes d'air au-dessus du récapitulatif : il ne colle plus aux champs. */
+  margin-top: var(--mg-b-size-40);
 }
 
 .detail-annee dd {

@@ -20,9 +20,9 @@ export function versCentimes(saisie) {
 
 /** Les trois taux par élève saisissables : clé de l'API, identifiant du champ, libellé, nom dans une phrase. */
 export const CHAMPS_TAUX = Object.freeze([
-  { cle: 'tauxParEleve', identifiant: 'taux-par-eleve', label: 'Montant alloué par élève (en euros)', nom: 'le montant alloué par élève' },
-  { cle: 'tauxAdministratif', identifiant: 'taux-ecole', label: 'Part de l’école par élève (en euros)', nom: 'la part de l’école par élève' },
-  { cle: 'tauxExtraScolaire', identifiant: 'taux-extra-scolaire', label: 'Extra-scolaire par élève (en euros)', nom: 'l’extra-scolaire par élève' },
+  { cle: 'tauxParEleve', identifiant: 'taux-par-eleve', label: 'Montant alloué: Part par élève (en euros)', nom: 'le montant alloué par élève' },
+  { cle: 'tauxAdministratif', identifiant: 'taux-ecole', label: 'Budget École: Part par élève (en euros)', nom: 'la part de l’école par élève' },
+  { cle: 'tauxExtraScolaire', identifiant: 'taux-extra-scolaire', label: 'Budget Extra-scolaire: Part par élève (en euros)', nom: 'l’extra-scolaire par élève' },
 ]);
 
 /**
@@ -50,6 +50,28 @@ export function lireTaux(lire) {
  */
 export function montantForceSaisi(saisie, calculAffiche) {
   return saisie === null || saisie === calculAffiche ? null : saisie;
+}
+
+/**
+ * Les lignes [libellé, valeur] du récapitulatif du calcul de l'année, d'après une vue de `vueMontants`
+ * (`GET /api/annees/:annee` ou `POST /api/annees/apercu`) : le même texte dans l'administration et la
+ * création d'année. Les taux affichés sont ceux de l'année, reçus du serveur : jamais de chiffre en dur.
+ */
+export function lignesRecapitulatif(v) {
+  const euros = (centimes) => (centimes === null ? 'À saisir' : `${enEuros(centimes)} €`);
+  const parEleve = (taux) => `nombre d'élèves dans l'école * ${saisieEnEuros(taux)}`;
+  const alloue = v.montantAlloueForce === null || v.montantAlloue === null
+    ? `${euros(v.montantAlloue)} (${parEleve(v.taux.tauxParEleve)})`
+    : `${euros(v.montantAlloue)} (forcé, calcul (${parEleve(v.taux.tauxParEleve)}): ${euros(v.montantCalcule)})`;
+  const enveloppe2 = v.enveloppe2 === null ? euros(null) : libelleEnveloppe2(v.enveloppe2, v.reversements);
+  return [
+    ['Montant alloué', alloue],
+    ['Budget École', `${euros(v.administratif)} (${parEleve(v.taux.tauxAdministratif)})`],
+    ['Budget Professeurs (à partager en 2 tranches)', `${euros(v.aPartager)} (Montant alloué - Budget École)`],
+    ['Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`],
+    ['Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? enveloppe2 : `${enveloppe2}, non répartie`],
+    ['Budget Extra-scolaire', v.extraScolaire === null ? euros(null) : `${euros(v.extraScolaire)} (${parEleve(v.taux.tauxExtraScolaire)})`],
+  ];
 }
 
 /** Centimes → valeur d'un champ de saisie en euros (« 1250.5 » → jamais de flottant : calcul sur les entiers). */

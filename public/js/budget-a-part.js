@@ -119,7 +119,7 @@ export async function demarrerBudgetAPart({ page, prefixe, budget: libelleBudget
       return;
     }
     // mg-table exige sa table native dès l'insertion : elle est construite avant.
-    const conteneur = creer('mg-table', { 'full-width': '' });
+    const conteneur = creer('mg-table', { 'full-width': '', class: 'tableau-rose' });
     const table = creer('table');
     table.append(creer('caption', { class: 'mg-u-visually-hidden' }, `${majuscule(libelleDepenses)} ${vue.annee}`));
     const entete = creer('tr');
