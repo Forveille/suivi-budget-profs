@@ -41,6 +41,7 @@ export async function creerIndex(db) {
   await db.collection('dotations').createIndex({ professeurId: 1, annee: 1 }, { unique: true });
   await db.collection('depenses').createIndex({ annee: 1, professeurId: 1 });
   await db.collection('depensesAdministratives').createIndex({ annee: 1 });
+  await db.collection('depensesExtraScolaires').createIndex({ annee: 1 });
   await db.collection('sessions').createIndex({ expireLe: 1 }, { expireAfterSeconds: 0 });
 }
 

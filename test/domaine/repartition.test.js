@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAUX_DEFAUT, calculerRepartition, partagerAuProrata } from '../../src/domaine/repartition.js';
+import { TAUX_DEFAUT, budgetExtraScolaire, calculerRepartition, partagerAuProrata, tauxDe } from '../../src/domaine/repartition.js';
 
 const fiche = (elevesEcole, montantAlloueForce = null) => ({ _id: '2027', elevesEcole, montantAlloueForce, ...TAUX_DEFAUT });
 const dot = (professeurId, elevesTranche1, elevesTranche2 = null) => ({ professeurId, elevesTranche1, elevesTranche2 });
@@ -74,7 +74,7 @@ test('fiche absente ou sans élèves : incomplète, montants null, parts à 0', 
 test('montant forcé sous l’administratif : refus', () => {
   assert.throws(
     () => calculerRepartition(fiche(140, 100000), [], ordre),
-    (e) => e.statut === 400 && /ne couvre pas l’administratif \(1 750,00 €\)/.test(e.message) && e.details.champ === 'montantAlloueForce',
+    (e) => e.statut === 400 && /ne couvre pas la part de l’école \(1 750,00 €\)/.test(e.message) && e.details.champ === 'montantAlloueForce',
   );
 });
 
@@ -114,4 +114,21 @@ test('sans reversement, l’enveloppe 2 totale vaut les 25 % ; fiche incomplète
   const vide = calculerRepartition(null, [{ ...dot('a', 25), parti: true, depense: 0 }], ordre);
   assert.equal(vide.reverse, 0);
   assert.equal(vide.enveloppe2Totale, null);
+});
+
+test('budgetExtraScolaire : élèves de l’école × 42,50 €, à part du montant alloué', () => {
+  assert.equal(TAUX_DEFAUT.tauxExtraScolaire, 4250);
+  assert.equal(budgetExtraScolaire(fiche(140)), 595000);
+  assert.equal(budgetExtraScolaire(fiche(140, 800000)), 595000, 'le montant forcé n’y change rien');
+  assert.equal(budgetExtraScolaire({ ...fiche(140), tauxExtraScolaire: 5000 }), 700000);
+  const { tauxExtraScolaire, ...ancienne } = fiche(140);
+  assert.equal(budgetExtraScolaire(ancienne), 595000, 'une fiche d’avant ce taux vaut 42,50 €');
+  assert.equal(budgetExtraScolaire(fiche(null)), null);
+  assert.equal(budgetExtraScolaire(null), null);
+});
+
+test('tauxDe : les quatre taux d’une fiche, 42,50 € d’extra-scolaire si elle n’en a pas, les défauts sans fiche', () => {
+  assert.deepEqual(tauxDe({ tauxParEleve: 6000, tauxAdministratif: 1000, partTranche1: 80, elevesEcole: 3 }), { tauxParEleve: 6000, tauxAdministratif: 1000, partTranche1: 80, tauxExtraScolaire: 4250 });
+  assert.equal(tauxDe({ ...TAUX_DEFAUT, tauxExtraScolaire: 5000 }).tauxExtraScolaire, 5000);
+  assert.deepEqual(tauxDe(null), { ...TAUX_DEFAUT });
 });

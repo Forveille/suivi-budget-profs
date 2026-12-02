@@ -155,6 +155,12 @@ mg-table::part(restant-negatif) {
   font-weight: bold;
 }
 
+/* Ligne de chaque professeur : fond rose (un rouge clair du design system, qui n'a pas de rose).
+   mg-table réécrit le part des lignes ; chaque professeur occupe deux lignes, la sienne puis ses dépenses : c'est l'impaire. */
+mg-table.tableau-professeurs::part(row-odd) {
+  background: var(--mg-b-color-red-20);
+}
+
 .totaux {
   margin: 0 0 var(--mg-b-size-16);
   padding-left: var(--mg-b-size-24);

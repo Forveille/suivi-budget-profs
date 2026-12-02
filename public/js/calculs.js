@@ -92,7 +92,7 @@ export function phraseDesactivation(part2, reste, autres) {
 
 /** « 1 400,00 € + 150,00 € reversés par Paul Durand » : les 25 %, puis chaque reste d'un professeur parti. */
 export function libelleEnveloppe2(enveloppe2, reversements) {
-  const ajouts = reversements.map(({ prenom, nom, montant }) => ` + ${enEuros(montant)} € reversés par ${prenom} ${nom}`);
+  const ajouts = reversements.map(({ prenom, nom, montant }) => ` + ${enEuros(montant)} € reversés par ${prenom} ${nom} pour fermeture de classe`);
   return `${enEuros(enveloppe2)} €${ajouts.join('')}`;
 }
 

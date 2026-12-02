@@ -1,5 +1,5 @@
 import { anneePrecedente, estAnneeValide } from '../domaine/annees.js';
-import { TAUX_DEFAUT, calculerRepartition } from '../domaine/repartition.js';
+import { budgetExtraScolaire, calculerRepartition, tauxDe } from '../domaine/repartition.js';
 import { erreurValidation } from '../erreurs.js';
 import { chargerCalculs, soldesDe } from './chargement.js';
 import { centimesRequis, corpsDe, effectifRequis, motifRequis, motifSiNecessaire } from './validation.js';
@@ -21,9 +21,7 @@ const montantForceRequis = (valeur) => (valeur === null ? null : centimesRequis(
 /** Taux d'une nouvelle fiche : ceux de l'année précédente, sinon les taux par défaut. */
 async function tauxPour(depots, annee) {
   const precedente = await depots.annees.lire(anneePrecedente(annee));
-  return precedente
-    ? { tauxParEleve: precedente.tauxParEleve, tauxAdministratif: precedente.tauxAdministratif, partTranche1: precedente.partTranche1 }
-    : { ...TAUX_DEFAUT };
+  return tauxDe(precedente);
 }
 
 /** Les restes reversés à la tranche 2, avec le nom de qui les a laissés. */
@@ -45,6 +43,8 @@ function vueMontants(fiche, repartition, professeurs) {
     montantCalcule: repartition.montantCalcule,
     montantAlloue: repartition.montantAlloue,
     administratif: repartition.administratif,
+    /** Budget à part, hors du montant alloué : il n'entre dans aucun des montants ci-dessous. */
+    extraScolaire: budgetExtraScolaire(fiche),
     aPartager: repartition.aPartager,
     enveloppe1: repartition.enveloppe1,
     enveloppe2: repartition.enveloppe2,
@@ -111,9 +111,7 @@ export async function routesFiches(api, { obtenirDepots }) {
     }));
 
     const existante = await depots.annees.lire(annee);
-    const taux = existante
-      ? { tauxParEleve: existante.tauxParEleve, tauxAdministratif: existante.tauxAdministratif, partTranche1: existante.partTranche1 }
-      : await tauxPour(depots, annee);
+    const taux = existante ? tauxDe(existante) : await tauxPour(depots, annee);
     const fiche = { _id: annee, elevesEcole, montantAlloueForce, ...taux };
     // Les professeurs partis dans l'année sont marqués en base : l'aperçu reprend leur reste à reverser.
     const depensesAnnee = await depots.depenses.lister({ annee });

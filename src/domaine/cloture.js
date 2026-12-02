@@ -1,5 +1,5 @@
 import { anneeSuivante } from './annees.js';
-import { TAUX_DEFAUT, calculerRepartition } from './repartition.js';
+import { calculerRepartition, tauxDe } from './repartition.js';
 import { erreurConflit, erreurValidation } from '../erreurs.js';
 
 /** Un effectif d'élèves : entier positif ou nul, ou `null` (non saisi). */
@@ -60,9 +60,7 @@ export function construireAnnee({ anneeCible, elevesEcole, montantAlloueForce, c
     }
   }
 
-  const taux = ficheSource
-    ? { tauxParEleve: ficheSource.tauxParEleve, tauxAdministratif: ficheSource.tauxAdministratif, partTranche1: ficheSource.partTranche1 }
-    : { ...TAUX_DEFAUT };
+  const taux = tauxDe(ficheSource);
   const fiche = { _id: anneeCible, elevesEcole, montantAlloueForce, ...taux, modifications: [], creeLe: maintenant };
   // Lève si le montant forcé ne couvre pas l'administratif : rien n'est construit.
   calculerRepartition(fiche, [], []);

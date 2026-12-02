@@ -264,11 +264,12 @@ function dessinerDetail() {
   const liste = creer('dl', { class: 'detail-annee' });
   const ajouter = (terme, valeur) => liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
   const alloue = v.montantAlloueForce === null || v.montantAlloue === null
-    ? euros(v.montantAlloue)
-    : `${euros(v.montantAlloue)} (forcé, calcul : ${euros(v.montantCalcule)})`;
+    ? `${euros(v.montantAlloue)} (nombre d'élèves dans l'école * 52.50)`
+    : `${euros(v.montantAlloue)} (forcé, calcul (nombre d'élèves dans l'école * 52.50): ${euros(v.montantCalcule)})`;
   ajouter('Montant alloué', alloue);
-  ajouter('Administratif', euros(v.administratif));
-  ajouter('À partager', euros(v.aPartager));
+  ajouter('Budget École', `${euros(v.administratif)} (nombre d'élèves dans l'école * 12.50)`);
+  ajouter('Budget Extra-scolaire', v.extraScolaire === null ? euros(null) : `${euros(v.extraScolaire)} (nombre d'élèves dans l'école * 42.50)`);
+  ajouter('À partager entre professeur en 2 tranches', euros(v.aPartager));
   ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
   const enveloppe2 = v.enveloppe2 === null ? euros(null) : libelleEnveloppe2(v.enveloppe2, v.reversements);
   ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? enveloppe2 : `${enveloppe2}, non répartie`);

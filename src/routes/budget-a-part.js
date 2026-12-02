@@ -1,6 +1,5 @@
 import { ObjectId } from 'mongodb';
 import fastifyMultipart from '@fastify/multipart';
-import { calculerRepartition } from '../domaine/repartition.js';
 import { erreurIntrouvable } from '../erreurs.js';
 import {
   OPTIONS_MULTIPART, anneeRequise, centimesStrictementPositifs, dateIsoRequise, libelleRequis, lireCorps, rebutSansMasquer, vueDocument,
@@ -17,28 +16,23 @@ function vueDepense(depense) {
   };
 }
 
-/** Budget administratif de l'année : élèves de l'école × taux administratif ; `null` tant que la fiche est incomplète. */
-function budgetDe(fiche) {
-  return fiche ? calculerRepartition(fiche, [], []).administratif : null;
-}
-
 /**
- * Routes des dépenses administratives : les fournitures de l'école, imputées sur le budget
- * administratif de l'année. Gestionnaire seul (hook d'autorisation). Rien ici ne touche à
- * l'argent des professeurs.
+ * Routes d'un budget à part (voir `BUDGETS`) : ses dépenses, imputées sur son budget de l'année.
+ * Gestionnaire seul (hook d'autorisation). Rien ici ne touche à l'argent des professeurs.
+ * @param {{ prefixe: string, depot: string, budgetDe: (fiche: object | null) => number | null, introuvable: string }} budget
  */
-export async function routesAdministratif(api, { obtenirDepots, stockage }) {
+export async function routesBudgetAPart(api, { obtenirDepots, stockage, budget: { prefixe, depot: nomDepot, budgetDe, introuvable } }) {
   await api.register(fastifyMultipart, OPTIONS_MULTIPART);
-  const depot = () => obtenirDepots().depensesAdministratives;
+  const depot = () => obtenirDepots()[nomDepot];
   const rebut = (requete, cheminRelatif) => rebutSansMasquer(stockage, requete, cheminRelatif);
 
   async function depenseOu404(id) {
     const depense = await depot().parId(id);
-    if (!depense) throw erreurIntrouvable('Cette dépense administrative n’existe pas.');
+    if (!depense) throw erreurIntrouvable(introuvable);
     return depense;
   }
 
-  api.get('/administratif', async (requete) => {
+  api.get(`/${prefixe}`, async (requete) => {
     const demandee = requete.query?.annee;
     const annee = demandee === undefined ? (await obtenirDepots().parametres.lire())?.anneeCourante ?? null : anneeRequise(demandee);
     if (!annee) return { annee: null, budget: null, depense: 0, reste: null, depenses: [] };
@@ -48,7 +42,7 @@ export async function routesAdministratif(api, { obtenirDepots, stockage }) {
     return { annee, budget, depense, reste: budget === null ? null : budget - depense, depenses: depenses.map(vueDepense) };
   });
 
-  api.post('/administratif/depenses', async (requete, reponse) => {
+  api.post(`/${prefixe}/depenses`, async (requete, reponse) => {
     const { champs, fichier } = await lireCorps(requete);
     const depense = {
       annee: anneeRequise(champs.get('annee')),
@@ -68,7 +62,7 @@ export async function routesAdministratif(api, { obtenirDepots, stockage }) {
     }
   });
 
-  api.put('/administratif/depenses/:id', async (requete) => {
+  api.put(`/${prefixe}/depenses/:id`, async (requete) => {
     const existante = await depenseOu404(requete.params.id);
     const { champs, fichier } = await lireCorps(requete);
     const modifications = {};
@@ -105,7 +99,7 @@ export async function routesAdministratif(api, { obtenirDepots, stockage }) {
     return vueDepense(modifiee);
   });
 
-  api.delete('/administratif/depenses/:id', async (requete, reponse) => {
+  api.delete(`/${prefixe}/depenses/:id`, async (requete, reponse) => {
     const existante = await depenseOu404(requete.params.id);
     // La base d'abord : si le rebut échoue ensuite, le fichier reste en place, rien n'est perdu.
     await depot().supprimer(existante._id);
@@ -113,7 +107,7 @@ export async function routesAdministratif(api, { obtenirDepots, stockage }) {
     return reponse.code(204).send();
   });
 
-  api.get('/administratif/depenses/:id/document', async (requete, reponse) => {
+  api.get(`/${prefixe}/depenses/:id/document`, async (requete, reponse) => {
     const depense = await depenseOu404(requete.params.id);
     if (!depense.document) throw erreurIntrouvable('Cette dépense n’a pas de justificatif.');
     return stockage.servirDocument(reponse, depense.document);

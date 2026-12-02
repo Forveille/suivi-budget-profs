@@ -61,7 +61,8 @@ function dessinerApercu(vue) {
   const liste = creer('dl', { class: 'detail-annee' });
   const ajouter = (terme, valeur) => liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
   ajouter('Montant alloué', vue.montantAlloueForce === null ? euros(vue.montantAlloue) : `${euros(vue.montantAlloue)} (forcé, calcul : ${euros(vue.montantCalcule)})`);
-  ajouter('Administratif', euros(vue.administratif));
+  ajouter('Budget École', euros(vue.administratif));
+  ajouter('Budget Extra-scolaire', vue.extraScolaire === null ? '—' :`${euros(vue.extraScolaire)} (à part du montant alloué)`);
   ajouter('À partager', euros(vue.aPartager));
   ajouter('Tranche 1 (janvier)', euros(vue.enveloppe1));
   ajouter('Tranche 2 (septembre, répartie plus tard)', euros(vue.enveloppe2));

@@ -1,8 +1,28 @@
 import { erreurValidation } from '../erreurs.js';
 import { enEuros } from './montants.js';
 
-/** Taux d'une année sans précédent : 52,50 € par élève, dont 12,50 € d'administratif ; 75 % en tranche 1. */
-export const TAUX_DEFAUT = Object.freeze({ tauxParEleve: 5250, tauxAdministratif: 1250, partTranche1: 75 });
+/**
+ * Taux d'une année sans précédent : 52,50 € par élève, dont 12,50 € pour l'école ; 75 % en tranche 1.
+ * L'extra-scolaire (42,50 € par élève) est un budget à part, hors des 52,50 €.
+ */
+export const TAUX_DEFAUT = Object.freeze({ tauxParEleve: 5250, tauxAdministratif: 1250, partTranche1: 75, tauxExtraScolaire: 4250 });
+
+/** Les taux à recopier depuis une fiche ; une fiche d'avant le taux extra-scolaire prend celui par défaut. */
+export function tauxDe(fiche) {
+  if (!fiche) return { ...TAUX_DEFAUT };
+  return {
+    tauxParEleve: fiche.tauxParEleve,
+    tauxAdministratif: fiche.tauxAdministratif,
+    partTranche1: fiche.partTranche1,
+    tauxExtraScolaire: fiche.tauxExtraScolaire ?? TAUX_DEFAUT.tauxExtraScolaire,
+  };
+}
+
+/** Budget extra-scolaire de l'année : élèves de l'école × taux extra-scolaire ; `null` sans fiche ni élèves. */
+export function budgetExtraScolaire(fiche) {
+  if (!fiche || fiche.elevesEcole === null || fiche.elevesEcole === undefined) return null;
+  return fiche.elevesEcole * tauxDe(fiche).tauxExtraScolaire;
+}
 
 /**
  * Partage `enveloppe` (centimes) au prorata des poids, au centime près et sans perte :
@@ -84,7 +104,7 @@ export function calculerRepartition(fiche, dotations, ordre) {
   const administratif = fiche.elevesEcole * fiche.tauxAdministratif;
   const aPartager = montantAlloue - administratif;
   if (aPartager < 0) {
-    throw erreurValidation(`Le montant alloué ne couvre pas l’administratif (${enEuros(administratif)} €).`, { champ: 'montantAlloueForce' });
+    throw erreurValidation(`Le montant alloué ne couvre pas la part de l’école (${enEuros(administratif)} €).`, { champ: 'montantAlloueForce' });
   }
   const enveloppe1 = Math.floor((aPartager * fiche.partTranche1 + 50) / 100);
   const enveloppe2 = aPartager - enveloppe1;

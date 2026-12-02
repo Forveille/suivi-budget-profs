@@ -823,7 +823,7 @@ Disposition de la spec, dans un `mg-form` écouté sur `form-submit` : `mg-input
 - [ ] **Step 4: Lancer le test, puis vérifier à l'œil**
 
 Run: `node --test test/api/pages.test.js` → PASS.
-Puis saisir une dépense avec un PDF : le solde diminue d'autant, le fichier est dans `documents/<annee>/`.
+Puis Professeur - Saisir une dépense avec un PDF : le solde diminue d'autant, le fichier est dans `documents/<annee>/`.
 
 - [ ] **Step 5: Commit**
 

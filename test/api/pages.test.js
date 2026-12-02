@@ -335,10 +335,10 @@ describe('décisions des écrans d’amorçage et d’administration (public/js/
   it('libelleEnveloppe2 : les 25 %, plus chaque reste reversé avec son auteur', () => {
     const n = (texte) => texte.replace(/\s/g, ' ');
     assert.equal(n(libelleEnveloppe2(140000, [])), '1 400,00 €');
-    assert.equal(n(libelleEnveloppe2(140000, [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }])), '1 400,00 € + 150,00 € reversés par Paul Durand');
+    assert.equal(n(libelleEnveloppe2(140000, [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }])), '1 400,00 € + 150,00 € reversés par Paul Durand pour fermeture de classe');
     assert.equal(
       n(libelleEnveloppe2(140000, [{ prenom: 'Paul', nom: 'Durand', montant: 15000 }, { prenom: 'Anne', nom: 'Roux', montant: 5000 }])),
-      '1 400,00 € + 150,00 € reversés par Paul Durand + 50,00 € reversés par Anne Roux',
+      '1 400,00 € + 150,00 € reversés par Paul Durand pour fermeture de classe + 50,00 € reversés par Anne Roux pour fermeture de classe',
     );
   });
 
@@ -474,13 +474,60 @@ describe('écran de vue d’ensemble (public/vue-ensemble.html)', () => {
   });
 });
 
-describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensemble.js)', () => {
-  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+describe('tableau des professeurs, partagé par la vue d’ensemble et la saisie (public/js/tableau-professeurs.js)', () => {
+  const module = readFileSync(join(DOSSIER_PUBLIC, 'js', 'tableau-professeurs.js'), 'utf8');
+
+  it('les deux écrans dessinent le même tableau, venu du même module', () => {
+    for (const fichier of ['vue-ensemble.js', 'saisie.js']) {
+      const script = readFileSync(join(DOSSIER_PUBLIC, 'js', fichier), 'utf8');
+      assert.match(script, /from '\.\/tableau-professeurs\.js'/, fichier);
+      assert.ok(script.includes('lignesProfesseur('), `${fichier} : lignes du tableau partagé`);
+      assert.ok(script.includes('TITRES_PROFESSEURS'), `${fichier} : mêmes colonnes`);
+      assert.doesNotMatch(script, /function (construireTable|detailDepenses|celluleRestant)\b/, `${fichier} : pas de copie locale`);
+    }
+  });
 
   it('le justificatif est un vrai lien vers l’API, jamais un bouton qui navigue', () => {
-    assert.ok(script.includes("creer('a', { href: `/api/depenses/${depense._id}/document` }"));
+    assert.ok(module.includes("creer('a', { href: `/api/depenses/${depense._id}/document` }"));
+    assert.ok(!module.includes('location.assign'));
+    assert.match(module, /aucun justificatif/);
+  });
+
+  it('la colonne Actions n’existe que si l’écran fournit des actions', () => {
+    assert.match(module, /actions \? \[\.\.\.COLONNES_DEPENSES, 'Actions'\] : COLONNES_DEPENSES/);
+  });
+});
+
+describe('écran de saisie : dépenses du professeur choisi (public/saisie.html, public/js/saisie.js)', () => {
+  const page = readFileSync(join(DOSSIER_PUBLIC, 'saisie.html'), 'utf8');
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'saisie.js'), 'utf8');
+
+  it('le tableau du professeur suit le formulaire, sans être relu en entier par les lecteurs d’écran (l’encart du solde annonce déjà le changement)', () => {
+    assert.match(page, /<div id="depenses-professeur"><\/div>/);
+    assert.ok(page.indexOf('id="depenses-professeur"') > page.indexOf('</mg-form>'), 'après le formulaire');
+  });
+
+  it('seul le professeur choisi est montré, sans les actions de la vue d’ensemble, déplié tant qu’on ne le masque pas', () => {
+    assert.ok(script.includes('lignesProfesseur(ligne, {'), 'une seule ligne : celle du professeur choisi');
+    assert.doesNotMatch(script, /lignes\.flatMap\(lignesProfesseur\)/, 'jamais tous les professeurs');
+    const appelTableau = script.slice(script.indexOf('lignesProfesseur(ligne, {'));
+    assert.doesNotMatch(appelTableau.slice(0, appelTableau.indexOf('})')), /actions/, 'pas de Modifier / Supprimer ici');
+    assert.ok(script.includes('estDeplie: (id) => !masques.has(id)'), 'ouvert par défaut');
+  });
+
+  it('le tableau est effacé avec le solde avant la requête (jamais celui d’un autre professeur)', () => {
+    const debut = script.indexOf('async function chargerSolde()');
+    const avantRequete = script.slice(debut, script.indexOf("await appel('GET'", debut));
+    assert.ok(avantRequete.includes('dessinerDepenses();'));
+  });
+});
+
+describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensemble.js)', () => {
+  const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'vue-ensemble.js'), 'utf8');
+  const module = readFileSync(join(DOSSIER_PUBLIC, 'js', 'tableau-professeurs.js'), 'utf8');
+
+  it('ne navigue jamais par script', () => {
     assert.ok(!script.includes('location.assign'));
-    assert.match(script, /aucun justificatif/);
   });
 
   it('chaque bouton d’une dépense porte son libellé dans son nom accessible', () => {
@@ -496,12 +543,18 @@ describe('écran de vue d’ensemble : garde-fous du script (public/js/vue-ensem
   });
 
   it('le restant négatif passe par un part (la table est dans le shadow DOM de mg-table), avec le token d’alerte', () => {
-    assert.ok(script.includes("part: 'restant-negatif'"));
+    assert.ok(module.includes("part: 'restant-negatif'"));
     assert.match(readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8'), /mg-table::part\(restant-negatif\)\s*\{[^}]*var\(--mg-b-color-danger\)/);
   });
 
+  // mg-table réécrit le part des lignes (row row-odd / row-even) : chaque professeur occupe deux lignes, la sienne est l'impaire.
+  it('la ligne de chaque professeur a un fond rose (token rouge clair du design system), via le part row-odd du seul tableau des professeurs', () => {
+    assert.ok(module.includes("creer('mg-table', { 'full-width': '', class: 'tableau-professeurs' })"));
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'commun.css'), 'utf8'), /mg-table\.tableau-professeurs::part\(row-odd\)\s*\{[^}]*background:\s*var\(--mg-b-color-red-20\)/);
+  });
+
   it('chaque mg-details porte ses deux titres obligatoires, et le sélecteur d’année ignore les valeurs nulles', () => {
-    assert.ok(script.includes("'toggle-opened'") && script.includes("'toggle-closed'"));
+    assert.ok(module.includes("'toggle-opened'") && module.includes("'toggle-closed'"));
     assert.ok(script.includes('if (evenement.detail) recharger();'));
   });
 
@@ -797,7 +850,7 @@ describe('aucun report : chaque année est indépendante', () => {
   });
 });
 
-describe('écran « Administratif » (dépenses de fonctionnement de l’école)', () => {
+describe('écran « École » (dépenses de fonctionnement de l’école)', () => {
   let app;
   afterEach(async () => {
     if (app) await app.close();
@@ -814,10 +867,10 @@ describe('écran « Administratif » (dépenses de fonctionnement de l’école)
     assert.equal(script.statusCode, 200);
   });
 
-  it('should proposer Administratif dans le menu du gestionnaire et pas dans celui d’un professeur', () => {
+  it('should proposer École dans le menu du gestionnaire et pas dans celui d’un professeur', () => {
     const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
     const bloc = (nom) => commun.slice(commun.indexOf(`const ${nom}`), commun.indexOf('];', commun.indexOf(`const ${nom}`)));
-    assert.match(bloc('ENTREES_ADMINISTRATEUR'), /href: 'administratif\.html', libelle: 'Administratif'/);
+    assert.match(bloc('ENTREES_ADMINISTRATEUR'), /href: 'administratif\.html', libelle: 'École'/);
     assert.doesNotMatch(bloc('ENTREES_PROFESSEUR'), /administratif/);
   });
 
@@ -825,13 +878,85 @@ describe('écran « Administratif » (dépenses de fonctionnement de l’école)
     assert.match(readFileSync(join(DOSSIER_PUBLIC, 'index.html'), 'utf8'), /<a class="lien-acces" href="administratif\.html">/);
   });
 
-  it('should n’appeler que /api/administratif et /api/annees, jamais l’argent des professeurs', () => {
-    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'administratif.js'), 'utf8');
-    const appels = [...script.matchAll(/`?['`](\/api\/[a-z-]+)/g)].map((m) => m[1]);
-    assert.ok(appels.length > 0);
-    for (const chemin of appels) assert.ok(['/api/administratif', '/api/annees'].includes(chemin), chemin);
-    assert.doesNotMatch(script, /\/api\/(depenses|synthese|professeurs|dotations)/);
+  it('should s’intituler « École » partout où l’usager le lit, sans plus aucun « administratif » visible', () => {
+    const page = readFileSync(join(DOSSIER_PUBLIC, 'administratif.html'), 'utf8');
+    assert.match(page, /<title>École – /);
+    assert.match(page, /<h1>École<\/h1>/);
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'index.html'), 'utf8'), /<h2>École<\/h2>[\s\S]*?href="administratif\.html">École<\/a>/);
+    // Restent les noms techniques : fichiers, routes, clés de page et champs (administratif.html, /api/administratif, repartition.administratif).
+    const visible = (texte) => texte.replace(/administratif\.(html|js)|\/api\/administratif|\.administratif\b|'administratif'/g, '');
+    for (const fichier of ['administratif.html', 'index.html', 'administration.html', 'js/administratif.js', 'js/budget-a-part.js', 'js/extra-scolaire.js', 'extra-scolaire.html', 'js/administration.js', 'js/cloture.js', 'js/vue-ensemble.js', 'js/commun.js']) {
+      assert.doesNotMatch(visible(readFileSync(join(DOSSIER_PUBLIC, fichier), 'utf8')), /administrati(f|ve)/i, fichier);
+    }
   });
+
+  it('should n’appeler que l’adresse de son budget et /api/annees, jamais l’argent des professeurs', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'budget-a-part.js'), 'utf8');
+    const appels = [...script.matchAll(/['`](\/api\/[a-z-]+|\/api\/\$\{prefixe\})/g)].map((m) => m[1]);
+    assert.ok(appels.length > 0);
+    for (const chemin of appels) assert.ok(['/api/${prefixe}', '/api/annees'].includes(chemin), chemin);
+    assert.doesNotMatch(script, /\/api\/(depenses|synthese|professeurs|dotations|administratif|extra-scolaire)/);
+  });
+
+  it('should démarrer la page commune avec les réglages de l’école', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'administratif.js'), 'utf8');
+    assert.match(script, /from '\.\/budget-a-part\.js'/);
+    assert.match(script, /demarrerBudgetAPart\(\{\s*page: 'administratif',\s*prefixe: 'administratif',/);
+    assert.match(script, /budget: 'budget de l’école'/);
+  });
+});
+
+describe('écran « Extra-scolaire » (budget à part : élèves × 42,50 €)', () => {
+  let app;
+  afterEach(async () => {
+    if (app) await app.close();
+    app = null;
+  });
+  const page = readFileSync(join(DOSSIER_PUBLIC, 'extra-scolaire.html'), 'utf8');
+
+  it('should servir extra-scolaire.html avec son script', async () => {
+    app = creerApplication(null);
+    const reponse = await app.inject({ method: 'GET', url: '/extra-scolaire.html' });
+    assert.equal(reponse.statusCode, 200);
+    assert.match(reponse.body, /src="js\/extra-scolaire\.js"/);
+    assert.equal((await app.inject({ method: 'GET', url: '/js/extra-scolaire.js' })).statusCode, 200);
+  });
+
+  it('should s’intituler « Extra-scolaire » et annoncer son calcul, à part des professeurs et de l’école', () => {
+    assert.match(page, /<title>Extra-scolaire – /);
+    assert.match(page, /<h1>Extra-scolaire<\/h1>/);
+    assert.match(page, /× 42,50 €/);
+    assert.match(page, /budget à part/);
+  });
+
+  it('should reprendre la page de l’école : mêmes zones, mêmes champs, mêmes fenêtres', () => {
+    const ecole = readFileSync(join(DOSSIER_PUBLIC, 'administratif.html'), 'utf8');
+    const reperes = (source) => [...source.matchAll(/\s(?:id|identifier)="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(reperes(page), reperes(ecole));
+  });
+
+  it('should démarrer la page commune avec les réglages de l’extra-scolaire', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'extra-scolaire.js'), 'utf8');
+    assert.match(script, /demarrerBudgetAPart\(\{\s*page: 'extra-scolaire',\s*prefixe: 'extra-scolaire',/);
+    assert.match(script, /budget: 'budget extra-scolaire'/);
+  });
+
+  it('should avoir sa carte sur l’accueil', () => {
+    assert.match(readFileSync(join(DOSSIER_PUBLIC, 'index.html'), 'utf8'), /<h2>Extra-scolaire<\/h2>[\s\S]*?<a class="lien-acces" href="extra-scolaire\.html">Extra-scolaire<\/a>/);
+  });
+});
+
+describe('récapitulatifs du calcul de l’année (administration, création d’année)', () => {
+  for (const fichier of ['administration.js', 'cloture.js']) {
+    it(`${fichier} : « Budget École » puis « Budget Extra-scolaire », à part du montant alloué`, () => {
+      const script = readFileSync(join(DOSSIER_PUBLIC, 'js', fichier), 'utf8');
+      const ecole = script.indexOf("ajouter('Budget École', ");
+      const extra = script.indexOf("ajouter('Budget Extra-scolaire', ");
+      assert.ok(ecole > 0 && extra > ecole, 'les deux lignes, dans cet ordre');
+      assert.ok(script.slice(extra, script.indexOf('\n', extra)).includes('extraScolaire'), 'valeur venue de l’API');
+      assert.doesNotMatch(script, /ajouter\('École'/);
+    });
+  }
 });
 
 describe('menu du gestionnaire : liens parents et enfants', () => {
@@ -840,8 +965,9 @@ describe('menu du gestionnaire : liens parents et enfants', () => {
     const plan = ENTREES_ADMINISTRATEUR.map((e) => (e.enfants ? [e.libelle, e.enfants.map((x) => [x.libelle, x.href])] : [e.libelle, e.href]));
     assert.deepEqual(plan, [
       ['Accueil', 'index.html'],
-      ['Professeurs', [['Saisir une dépense', 'saisie.html'], ['Vue d’ensemble', 'vue-ensemble.html']]],
-      ['Administratif', 'administratif.html'],
+      ['Professeurs', [['Professeur - Saisir une dépense', 'saisie.html'], ['Vue d’ensemble', 'vue-ensemble.html']]],
+      ['École', 'administratif.html'],
+      ['Extra-scolaire', 'extra-scolaire.html'],
       ['Administration de l’année', [
         ['Paramétrer les profs et l’année', 'administration.html'],
         ['Tranche 2 de l’année en cours', 'tranche2.html'],

@@ -85,11 +85,12 @@ export const ENTREES_ADMINISTRATEUR = [
   {
     libelle: 'Professeurs',
     enfants: [
-      { page: 'saisie', href: 'saisie.html', libelle: 'Saisir une dépense' },
+      { page: 'saisie', href: 'saisie.html', libelle: 'Professeur - Saisir une dépense' },
       { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
     ],
   },
-  { page: 'administratif', href: 'administratif.html', libelle: 'Administratif' },
+  { page: 'administratif', href: 'administratif.html', libelle: 'École' },
+  { page: 'extra-scolaire', href: 'extra-scolaire.html', libelle: 'Extra-scolaire' },
   {
     libelle: 'Administration de l’année',
     enfants: [
