@@ -15,6 +15,9 @@ const champMotif = formulaire.querySelector('[identifier="motif"]');
 let vue = null;
 /** Les champs d'effectif et les cellules d'aperçu, par identifiant de professeur. */
 let controles = new Map();
+/** Les cellules de la ligne Total : septembre et tranche 2 suivent l'aperçu du serveur. */
+let totalSeptembre = creer('span', {}, '—');
+let totalTranche2 = creer('span', {}, '—');
 let envoiEnCours = false;
 let demandeApercu = 0;
 let minuterie = null;
@@ -54,6 +57,13 @@ function actualiserMotif() {
 
 // ---------------------------------------------------------------- Aperçu (calculé par le serveur, jamais ici)
 
+/** Aperçu impossible (saisie illisible, refus du serveur) : le message, et des totaux effacés. */
+function effacerApercu(message) {
+  par('apercu-annee').replaceChildren(creer('p', { class: 'aide' }, message));
+  totalSeptembre.textContent = '—';
+  totalTranche2.textContent = '—';
+}
+
 function dessinerApercu(apercu) {
   const total = apercu.lignes.reduce((somme, ligne) => somme + ligne.part2, 0);
   par('apercu-annee').replaceChildren(creer(
@@ -65,6 +75,8 @@ function dessinerApercu(apercu) {
     const controle = controles.get(professeurId);
     if (controle) controle.apercu.textContent = euros(part2);
   }
+  totalSeptembre.textContent = String(apercu.elevesTranche2Total);
+  totalTranche2.textContent = euros(total);
 }
 
 async function actualiserApercu() {
@@ -73,7 +85,7 @@ async function actualiserApercu() {
   try {
     effectifs = lireEffectifs();
   } catch (erreur) {
-    par('apercu-annee').replaceChildren(creer('p', { class: 'aide' }, erreur.message));
+    effacerApercu(erreur.message);
     return;
   }
   // La tranche 1 reste celle enregistrée : seule la tranche 2 change ici.
@@ -87,7 +99,7 @@ async function actualiserApercu() {
     });
     if (numero === demandeApercu) dessinerApercu(apercu);
   } catch (erreur) {
-    if (numero === demandeApercu) par('apercu-annee').replaceChildren(creer('p', { class: 'aide' }, erreur.message));
+    if (numero === demandeApercu) effacerApercu(erreur.message);
   }
 }
 
@@ -126,7 +138,7 @@ function ligneProfesseur(ligne) {
 
 function dessiner() {
   controles = new Map();
-  const conteneur = creer('mg-table', { 'full-width': '' });
+  const conteneur = creer('mg-table', { 'full-width': '', class: 'tableau-rose' });
   const table = creer('table');
   table.append(creer('caption', {}, `Effectifs de septembre ${vue.annee}`));
   const entete = creer('tr');
@@ -135,7 +147,18 @@ function dessiner() {
   enTete.append(entete);
   const corps = creer('tbody');
   corps.append(...lignesActives().map(ligneProfesseur));
-  table.append(enTete, corps);
+  // Ligne Total : janvier est fixe (effectifs enregistrés affichés) ; septembre et tranche 2 suivent l'aperçu.
+  const janvier = lignesActives().reduce((somme, ligne) => somme + (ligne.elevesTranche1 ?? 0), 0);
+  totalSeptembre = creer('span', {}, '—');
+  totalTranche2 = creer('span', {}, '—');
+  const [celluleSeptembre, celluleTranche2] = [creer('td'), creer('td')];
+  celluleSeptembre.append(totalSeptembre);
+  celluleTranche2.append(totalTranche2);
+  const ligneTotal = creer('tr');
+  ligneTotal.append(creer('th', { scope: 'row' }, 'Total'), creer('td', {}, String(janvier)), celluleSeptembre, celluleTranche2);
+  const pied = creer('tfoot');
+  pied.append(ligneTotal);
+  table.append(enTete, corps, pied);
   conteneur.append(table);
   par('table-tranche2').replaceChildren(conteneur);
   champMotif.value = '';

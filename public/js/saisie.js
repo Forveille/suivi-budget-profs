@@ -1,6 +1,7 @@
 import { appel, envoyerFormulaire } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
 import { dateDuJour, decrireDotation, depasseLeRestant, sansDotation, versCentimes } from './calculs.js';
+import { TITRES_PROFESSEURS, construireTable, lignesProfesseur, nomComplet } from './tableau-professeurs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('saisie', moi);
@@ -11,6 +12,7 @@ const champ = (identifiant) => formulaire.querySelector(`[identifier="${identifi
 const [date, libelle, montant, justificatif] = ['date', 'libelle', 'montant', 'justificatif'].map(champ);
 const encart = par('encart-solde');
 const zoneDepassement = par('avertissement-depassement');
+const zoneDepenses = par('depenses-professeur');
 
 let selecteurAnnee = null;
 let selecteurProfesseur = null;
@@ -19,6 +21,8 @@ let ligne;
 /** Faux tant que la synthèse du professeur et de l'année choisis n'est pas arrivée : aucun solde périmé n'est montré. */
 let soldeCharge = false;
 let initialise = false;
+/** Professeurs dont on a masqué les dépenses : elles restent masquées après une saisie. */
+const masques = new Set();
 /** Le rechargement le plus récent gagne : une réponse tardive ne doit pas écraser l'encart. */
 let numeroChargement = 0;
 
@@ -58,6 +62,30 @@ function dessinerEncart() {
   encart.replaceChildren(carte);
 }
 
+/** Le tableau de la vue d'ensemble, réduit au professeur choisi, sans Modifier / Supprimer. */
+function dessinerDepenses() {
+  if (!selecteurProfesseur?.value || !soldeCharge) {
+    zoneDepenses.replaceChildren();
+    return;
+  }
+  const annee = selecteurAnnee.value;
+  if (!ligne) {
+    zoneDepenses.replaceChildren(creer('p', {}, `Aucune dotation ni dépense pour ce professeur sur l’année ${annee}.`));
+    return;
+  }
+  zoneDepenses.replaceChildren(
+    creer('h2', {}, `Dépenses de ${nomComplet(ligne)} sur l’année ${annee}`),
+    construireTable(
+      `Dotation, dépenses et restant de ${nomComplet(ligne)} sur l’année ${annee}`,
+      TITRES_PROFESSEURS,
+      lignesProfesseur(ligne, {
+        estDeplie: (id) => !masques.has(id),
+        surBascule: (id, ouvert) => (ouvert ? masques.delete(id) : masques.add(id)),
+      }),
+    ),
+  );
+}
+
 /** Relit la synthèse de l'année et en tire la ligne du professeur choisi. */
 async function chargerSolde() {
   const rang = ++numeroChargement;
@@ -65,6 +93,7 @@ async function chargerSolde() {
   soldeCharge = false;
   dessinerEncart();
   dessinerDepassement();
+  dessinerDepenses();
   if (!selecteurProfesseur?.value) return;
   const professeurId = selecteurProfesseur.value;
   const synthese = await appel('GET', `/api/synthese?annee=${encodeURIComponent(selecteurAnnee.value)}`);
@@ -73,6 +102,7 @@ async function chargerSolde() {
   soldeCharge = true;
   dessinerEncart();
   dessinerDepassement();
+  dessinerDepenses();
 }
 
 const recharger = () => chargerSolde().catch((erreur) => afficherErreur(erreur.message));

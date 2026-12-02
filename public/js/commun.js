@@ -89,20 +89,24 @@ export const ENTREES_ADMINISTRATEUR = [
       { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
     ],
   },
-  { page: 'administratif', href: 'administratif.html', libelle: 'Administratif' },
+  { page: 'administratif', href: 'administratif.html', libelle: 'École' },
+  { page: 'extra-scolaire', href: 'extra-scolaire.html', libelle: 'Extra-scolaire' },
   {
     libelle: 'Administration de l’année',
     enfants: [
-      { page: 'administration', href: 'administration.html', libelle: 'Paramétrer les profs et l’année' },
+      { page: 'administration', href: 'administration.html', libelle: 'Paramétrer les professeurs et l’année en cours' },
       { page: 'tranche2', href: 'tranche2.html', libelle: 'Tranche 2 de l’année en cours' },
       { page: 'cloture', href: 'cloture.html', libelle: 'Création de la nouvelle année' },
     ],
   },
-  { page: 'mot-de-passe', href: 'mot-de-passe.html', libelle: 'Mot de passe' },
 ];
 
 const ENTREES_PROFESSEUR = [
   { page: 'mon-espace', href: 'mon-espace.html', libelle: 'Mon espace' },
+];
+
+/** Sous le nom de l'usager connecté, dans l'en-tête, quel que soit son rôle. */
+export const ENTREES_USAGER = [
   { page: 'mot-de-passe', href: 'mot-de-passe.html', libelle: 'Mot de passe' },
 ];
 
@@ -116,10 +120,16 @@ export function afficherNavigation(pageActive, moi) {
   const identite = document.getElementById('identite');
   const deconnexion = creer('mg-button', { variant: 'flat' }, 'Se déconnecter');
   deconnexion.addEventListener('click', seDeconnecter);
-  identite.replaceChildren(creer('span', {}, moi.nomAffiche), deconnexion);
+  const menuUsager = construireMenu('Compte de l’usager connecté', [{ libelle: moi.nomAffiche, enfants: ENTREES_USAGER }], pageActive);
+  identite.replaceChildren(menuUsager, deconnexion);
 
   const entrees = moi.role === 'administrateur' ? ENTREES_ADMINISTRATEUR : ENTREES_PROFESSEUR;
-  const menu = creer('mg-menu', { label: 'Pages de l’application' });
+  document.getElementById('navigation').replaceChildren(construireMenu('Pages de l’application', entrees, pageActive));
+}
+
+/** Un mg-menu horizontal ; une entrée à `enfants` est un parent sans lien qui déroule un sous-menu vertical. */
+function construireMenu(label, entrees, pageActive) {
+  const menu = creer('mg-menu', { label });
   const statut = (actif) => (actif ? 'active' : 'visible');
   const item = (entree, actif) => {
     const element = creer('mg-menu-item', entree.href ? { href: entree.href, status: statut(actif) } : { status: statut(actif) });
@@ -139,7 +149,7 @@ export function afficherNavigation(pageActive, moi) {
     ouvrirAuSurvol(parent);
     menu.append(parent);
   }
-  document.getElementById('navigation').replaceChildren(menu);
+  return menu;
 }
 
 /** Une promesse qui ne se résout jamais : la page en cours est abandonnée (redirection ou erreur affichée). */

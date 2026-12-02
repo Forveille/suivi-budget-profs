@@ -100,7 +100,7 @@
 
 **Files:**
 - Create: `public/administratif.html`, `public/js/administratif.js`
-- Modify: `public/index.html` (carte « Administratif » : « Saisir et suivre les dépenses de fonctionnement de l’école (papier, crayons, livrets…). »), `public/js/commun.js` (entrée `{ page: 'administratif', href: 'administratif.html', libelle: 'Administratif' }` après « Saisir une dépense »), `public/commun.css` si besoin (tokens seulement)
+- Modify: `public/index.html` (carte « Administratif » : « Saisir et suivre les dépenses de fonctionnement de l’école (papier, crayons, livrets…). »), `public/js/commun.js` (entrée `{ page: 'administratif', href: 'administratif.html', libelle: 'Administratif' }` après « Professeur - Saisir une dépense »), `public/commun.css` si besoin (tokens seulement)
 - Test: `test/api/pages.test.js`
 
 **Interfaces:**

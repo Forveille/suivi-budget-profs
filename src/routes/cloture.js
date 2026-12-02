@@ -1,7 +1,7 @@
 import { anneeSuivante, estAnneeValide } from '../domaine/annees.js';
 import { construireAnnee, preparerCloture } from '../domaine/cloture.js';
 import { erreurValidation } from '../erreurs.js';
-import { corpsDe } from './validation.js';
+import { corpsDe, tauxSaisis } from './validation.js';
 
 /** Regroupe des éléments par identifiant de professeur, en objet simple attendu par le domaine. */
 function parProfesseur(elements) {
@@ -38,7 +38,9 @@ export async function routesCloture(api, { obtenirDepots }) {
 
   api.post('/annees/cloture', async (requete) => {
     const { professeurs, dotations, annees, parametres } = obtenirDepots();
-    const { anneeSource, anneeCible, elevesEcole, montantAlloueForce = null, choix } = corpsDe(requete);
+    const corps = corpsDe(requete);
+    const { anneeSource, anneeCible, elevesEcole, montantAlloueForce = null, choix } = corps;
+    const taux = tauxSaisis(corps);
     if (!estAnneeValide(anneeSource)) {
       throw erreurValidation('« anneeSource » doit avoir la forme « 2026 ».', { champ: 'anneeSource' });
     }
@@ -53,6 +55,7 @@ export async function routesCloture(api, { obtenirDepots }) {
       anneeCible,
       elevesEcole,
       montantAlloueForce,
+      taux,
       choix,
       ficheExistante: await annees.lire(anneeCible),
       dotationsExistantes: await dotations.listerParAnnee(anneeCible),

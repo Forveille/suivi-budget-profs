@@ -1,12 +1,13 @@
 import { inserer, lireParId, modifierParId, versObjetSimple, versObjectId } from './commun.js';
 
 /**
- * Dépôt des dépenses administratives (fournitures de l'école) : une collection à part, que
- * rien de ce qui concerne les professeurs ne lit.
+ * Dépôt des dépenses d'un budget à part (école, extra-scolaire) : chaque budget a sa propre
+ * collection, que rien de ce qui concerne les professeurs ne lit.
  * @param {import('mongodb').Db} db
+ * @param {string} nomCollection
  */
-export function creerDepotDepensesAdministratives(db) {
-  const collection = db.collection('depensesAdministratives');
+export function creerDepotDepensesBudget(db, nomCollection) {
+  const collection = db.collection(nomCollection);
   return {
     async lister({ annee } = {}) {
       const filtre = annee === undefined ? {} : { annee };

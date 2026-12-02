@@ -1,6 +1,7 @@
 import { appel, envoyerFormulaire } from './api.js';
-import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { saisieEnEuros, champsModifies, decrireDotation, designerDepense, horsAnneeCourante, libelleEnveloppe2 } from './calculs.js';
+import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, exigerRole } from './commun.js';
+import { saisieEnEuros, champsModifies, designerDepense, horsAnneeCourante, libelleEnveloppe2 } from './calculs.js';
+import { TITRES_PROFESSEURS, cellule, celluleRestant, construireTable, euros, lignesProfesseur, nomComplet } from './tableau-professeurs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('vue-ensemble', moi);
@@ -30,39 +31,7 @@ const deplies = new Set();
 /** Dépense en cours de modification ou de suppression, avec son professeur et l'année où elle était affichée. */
 let cible = null;
 
-const nomComplet = (ligne) => `${ligne.prenom} ${ligne.nom}`;
-const euros = (centimes) => `${enEuros(centimes)} €`;
-
 // ---------------------------------------------------------------- Dessin
-
-/** Un `mg-table` portant sa table native : il lui faut sa table dès l'insertion, d'où sa création ici. */
-function construireTable(legende, titres, lignes, pied) {
-  const conteneur = creer('mg-table', { 'full-width': '' });
-  const table = creer('table');
-  table.append(creer('caption', {}, legende));
-  const entete = creer('tr');
-  for (const titre of titres) entete.append(creer('th', { scope: 'col' }, titre));
-  const enTete = creer('thead');
-  enTete.append(entete);
-  const corps = creer('tbody');
-  corps.append(...lignes);
-  table.append(enTete, corps);
-  if (pied) {
-    const tfoot = creer('tfoot');
-    tfoot.append(pied);
-    table.append(tfoot);
-  }
-  conteneur.append(table);
-  return conteneur;
-}
-
-const cellule = (texte) => creer('td', {}, texte);
-// La table vit dans le shadow DOM de mg-table, qui réécrit le `part` des cellules : seul un `part` posé sur un enfant de la cellule survit.
-function celluleRestant(restant) {
-  const td = creer('td');
-  td.append(restant < 0 ? creer('span', { part: 'restant-negatif' }, euros(restant)) : document.createTextNode(euros(restant)));
-  return td;
-}
 
 /** Le libellé et la date sont dans le nom accessible : sur des dizaines de boutons « Modifier », ils les distinguent. */
 function boutonDepense(texte, ligne, depense, rang, surClic) {
@@ -72,62 +41,16 @@ function boutonDepense(texte, ligne, depense, rang, surClic) {
   return element;
 }
 
-function ligneDepense(ligne, depense, rang) {
-  const justificatif = cellule('');
-  if (depense.document) {
-    justificatif.append(creer('a', { href: `/api/depenses/${depense._id}/document` }, `Télécharger ${depense.document.nomOrigine}`));
-  } else {
-    justificatif.append(document.createTextNode('aucun justificatif'));
-  }
-  const actions = creer('div', { class: 'actions-ligne' });
-  actions.append(
-    boutonDepense('Modifier', ligne, depense, rang, () => demanderModification(ligne, depense)),
-    boutonDepense('Supprimer', ligne, depense, rang, () => demanderSuppression(ligne, depense)),
-  );
-  const celluleActions = creer('td');
-  celluleActions.append(actions);
-  const tr = creer('tr');
-  tr.append(cellule(depense.date), cellule(depense.libelle), cellule(euros(depense.montant)), justificatif, celluleActions);
-  return tr;
-}
+const actionsDepense = (ligne, depense, rang) => [
+  boutonDepense('Modifier', ligne, depense, rang, () => demanderModification(ligne, depense)),
+  boutonDepense('Supprimer', ligne, depense, rang, () => demanderSuppression(ligne, depense)),
+];
 
-function detailDepenses(ligne) {
-  const details = creer('mg-details', {
-    'toggle-opened': `Masquer les dépenses de ${nomComplet(ligne)}`,
-    'toggle-closed': `Afficher les dépenses de ${nomComplet(ligne)}`,
-  });
-  if (deplies.has(ligne.professeurId)) details.setAttribute('expanded', '');
-  details.addEventListener('expanded-change', (evenement) => {
-    if (evenement.detail) deplies.add(ligne.professeurId);
-    else deplies.delete(ligne.professeurId);
-  });
-  const nombre = ligne.depenses.length;
-  details.append(creer('span', { slot: 'summary' }, `Dépenses de ${nomComplet(ligne)} (${nombre})`));
-  const contenu = creer('div', { slot: 'details' });
-  if (nombre === 0) {
-    contenu.append(creer('p', {}, 'Aucune dépense sur cette année.'));
-  } else {
-    contenu.append(construireTable(
-      `Dépenses de ${nomComplet(ligne)}`,
-      ['Date', 'Libellé', 'Montant', 'Justificatif', 'Actions'],
-      ligne.depenses.map((depense, rang) => ligneDepense(ligne, depense, rang)),
-    ));
-  }
-  details.append(contenu);
-  return details;
-}
-
-function lignesProfesseur(ligne) {
-  const principale = creer('tr');
-  const nom = cellule(nomComplet(ligne));
-  if (!ligne.actif) nom.append(' (inactif)');
-  principale.append(nom, cellule(euros(ligne.tranche1)), cellule(euros(ligne.tranche2)), cellule(decrireDotation(ligne)), cellule(euros(ligne.depense)), celluleRestant(ligne.restant));
-  const detail = creer('tr');
-  const celluleDetail = creer('td', { colspan: '6' });
-  celluleDetail.append(detailDepenses(ligne));
-  detail.append(celluleDetail);
-  return [principale, detail];
-}
+const lignesDuProfesseur = (ligne) => lignesProfesseur(ligne, {
+  estDeplie: (id) => deplies.has(id),
+  surBascule: (id, ouvert) => (ouvert ? deplies.add(id) : deplies.delete(id)),
+  actions: actionsDepense,
+});
 
 function dessiner() {
   par('bandeau-annee').replaceChildren();
@@ -149,7 +72,7 @@ function dessiner() {
     par('bandeau-annee').append(creer(
       'p',
       { class: 'aide' },
-      `Montant alloué : ${euros(repartition.montantAlloue)}, dont ${euros(repartition.administratif)} d’administratif. À partager : ${euros(repartition.aPartager)}, soit ${euros(repartition.enveloppe1)} en tranche 1 et ${tranche2} en tranche 2.`,
+      `Montant alloué : ${euros(repartition.montantAlloue)}, dont ${euros(repartition.administratif)} pour l’école. À partager : ${euros(repartition.aPartager)}, soit ${euros(repartition.enveloppe1)} en tranche 1 et ${tranche2} en tranche 2.`,
     ));
   }
   if (lignes.length === 0) {
@@ -167,8 +90,8 @@ function dessiner() {
   );
   zoneSynthese.replaceChildren(construireTable(
     `Dotations, dépenses et restants de l’année ${synthese.annee}`,
-    ['Professeur', 'Tranche 1', 'Tranche 2', 'Dotation', 'Dépensé', 'Restant'],
-    lignes.flatMap(lignesProfesseur),
+    TITRES_PROFESSEURS,
+    lignes.flatMap(lignesDuProfesseur),
     pied,
   ));
 }

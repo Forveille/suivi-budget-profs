@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="logo-jmb.png">
-  <title>Administratif – Compte scolaire et extra-scolaire de l'école JMB</title>
+  <title>École – Compte scolaire et extra-scolaire de l'école JMB</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/mg-components@6.33.0/dist/mg-components/mg-components.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mgdis/styles@2.25.0/dist/styles.css">
   <link rel="stylesheet" href="commun.css">
@@ -18,8 +18,8 @@
   </mg-app-header>
   <nav class="navigation" id="navigation" aria-label="Navigation principale"></nav>
   <main class="page" id="contenu">
-    <h1>Administratif</h1>
-    <p>Dépenses de fonctionnement de l’école (papier de photocopieuse, crayons, livrets…), imputées sur le budget administratif de l’année : nombre d’élèves de l’école en janvier × taux administratif. Ce budget ne touche jamais à l’argent des professeurs.</p>
+    <h1>École</h1>
+    <p>Dépenses de fonctionnement de l’école (papier de photocopieuse, crayons, livrets…), imputées sur le budget de l’école de l’année : nombre d’élèves de l’école en janvier × part de l’école par élève (fixée dans l’administration). Ce budget ne touche jamais à l’argent des professeurs.</p>
     <div class="messages" id="messages" role="alert"></div>
     <div id="zone-annee" class="choix-annee"></div>
     <div id="budget" aria-live="polite"></div>
@@ -37,7 +37,7 @@
     <div id="liste" aria-live="polite"></div>
   </main>
 
-  <mg-modal id="modal-modification" modal-title="Modifier la dépense administrative">
+  <mg-modal id="modal-modification" modal-title="Modifier la dépense de l’école">
     <p id="modification-pour"></p>
     <div class="messages" id="messages-modification" role="alert"></div>
     <mg-form label-on-top id="formulaire-modification" identifier="formulaire-modification" class="saisie">

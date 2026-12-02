@@ -2,7 +2,7 @@ import { connecter, creerIndex, fermer } from '../../src/base.js';
 
 const URI = process.env.MONGO_URI ?? 'mongodb://127.0.0.1:27018';
 const NOM_BASE_TEST = process.env.MONGO_BASE_TEST ?? 'suivi-budget-profs-test';
-const COLLECTIONS = ['professeurs', 'comptes', 'sessions', 'dotations', 'depenses', 'parametres', 'annees', 'depensesAdministratives'];
+const COLLECTIONS = ['professeurs', 'comptes', 'sessions', 'dotations', 'depenses', 'parametres', 'annees', 'depensesAdministratives', 'depensesExtraScolaires'];
 
 /**
  * Connecte la base de test, vide les huit collections et recrée les index.

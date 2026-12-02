@@ -1,8 +1,8 @@
 import { anneePrecedente, estAnneeValide } from '../domaine/annees.js';
-import { TAUX_DEFAUT, calculerRepartition } from '../domaine/repartition.js';
+import { budgetExtraScolaire, calculerRepartition, tauxDe, vueTaux } from '../domaine/repartition.js';
 import { erreurValidation } from '../erreurs.js';
 import { chargerCalculs, soldesDe } from './chargement.js';
-import { centimesRequis, corpsDe, effectifRequis, motifRequis, motifSiNecessaire } from './validation.js';
+import { centimesRequis, corpsDe, effectifRequis, motifRequis, motifSiNecessaire, tauxSaisis } from './validation.js';
 
 function anneeRequise(valeur, champ = 'annee') {
   if (!estAnneeValide(valeur)) throw erreurValidation(`Le champ « ${champ} » doit être une année de la forme « 2026 ».`, { champ });
@@ -21,9 +21,7 @@ const montantForceRequis = (valeur) => (valeur === null ? null : centimesRequis(
 /** Taux d'une nouvelle fiche : ceux de l'année précédente, sinon les taux par défaut. */
 async function tauxPour(depots, annee) {
   const precedente = await depots.annees.lire(anneePrecedente(annee));
-  return precedente
-    ? { tauxParEleve: precedente.tauxParEleve, tauxAdministratif: precedente.tauxAdministratif, partTranche1: precedente.partTranche1 }
-    : { ...TAUX_DEFAUT };
+  return tauxDe(precedente);
 }
 
 /** Les restes reversés à la tranche 2, avec le nom de qui les a laissés. */
@@ -42,9 +40,13 @@ function vueMontants(fiche, repartition, professeurs) {
   return {
     elevesEcole: fiche?.elevesEcole ?? null,
     montantAlloueForce: fiche?.montantAlloueForce ?? null,
+    /** Taux par élève appliqués à l'année (centimes), pour que l'affichage ne les écrive jamais en dur. */
+    taux: vueTaux(fiche),
     montantCalcule: repartition.montantCalcule,
     montantAlloue: repartition.montantAlloue,
     administratif: repartition.administratif,
+    /** Budget à part, hors du montant alloué : il n'entre dans aucun des montants ci-dessous. */
+    extraScolaire: budgetExtraScolaire(fiche),
     aPartager: repartition.aPartager,
     enveloppe1: repartition.enveloppe1,
     enveloppe2: repartition.enveloppe2,
@@ -103,6 +105,7 @@ export async function routesFiches(api, { obtenirDepots }) {
     const annee = anneeRequise(corps.annee);
     const elevesEcole = elevesEcoleRequis(corps.elevesEcole);
     const montantAlloueForce = montantForceRequis(corps.montantAlloueForce ?? null);
+    const saisis = tauxSaisis(corps);
     if (!Array.isArray(corps.effectifs)) throw erreurValidation('« effectifs » doit être une liste.', { champ: 'effectifs' });
     const effectifs = corps.effectifs.map((e) => ({
       professeurId: String(e?.professeurId ?? ''),
@@ -111,9 +114,7 @@ export async function routesFiches(api, { obtenirDepots }) {
     }));
 
     const existante = await depots.annees.lire(annee);
-    const taux = existante
-      ? { tauxParEleve: existante.tauxParEleve, tauxAdministratif: existante.tauxAdministratif, partTranche1: existante.partTranche1 }
-      : await tauxPour(depots, annee);
+    const taux = { ...(existante ? tauxDe(existante) : await tauxPour(depots, annee)), ...saisis };
     const fiche = { _id: annee, elevesEcole, montantAlloueForce, ...taux };
     // Les professeurs partis dans l'année sont marqués en base : l'aperçu reprend leur reste à reverser.
     const depensesAnnee = await depots.depenses.lister({ annee });
@@ -151,6 +152,7 @@ export async function routesFiches(api, { obtenirDepots }) {
     const champs = {};
     if (corps.elevesEcole !== undefined) champs.elevesEcole = elevesEcoleRequis(corps.elevesEcole);
     if (corps.montantAlloueForce !== undefined) champs.montantAlloueForce = montantForceRequis(corps.montantAlloueForce);
+    Object.assign(champs, tauxSaisis(corps));
 
     const existante = await depots.annees.lire(annee);
     if (!existante) {
@@ -159,6 +161,7 @@ export async function routesFiches(api, { obtenirDepots }) {
         elevesEcole: champs.elevesEcole ?? null,
         montantAlloueForce: champs.montantAlloueForce ?? null,
         ...(await tauxPour(depots, annee)),
+        ...tauxSaisis(champs),
         modifications: [],
         creeLe: new Date(),
       };
@@ -167,7 +170,7 @@ export async function routesFiches(api, { obtenirDepots }) {
       return vueAnnee(depots, annee);
     }
 
-    // Valide le résultat avant d'écrire : un montant forcé sous l'administratif est refusé.
+    // Valide le résultat avant d'écrire : un montant alloué (forcé ou calculé) sous la part de l'école est refusé.
     calculerRepartition({ ...existante, ...champs }, [], []);
     const motif = motifSiNecessaire(existante, champs, corps.motif);
     await depots.annees.modifier(annee, champs, motif);

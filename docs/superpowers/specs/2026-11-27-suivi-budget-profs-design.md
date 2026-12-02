@@ -33,7 +33,7 @@ autant que le suivi lui-même.
 - Gérer la liste des professeurs (ajouter, modifier, désactiver).
 - Donner un compte à un professeur, réinitialiser son mot de passe, le désactiver.
 - Attribuer à chaque professeur une dotation pour une année scolaire donnée.
-- Saisir une dépense : année scolaire d'imputation, professeur, date, libellé,
+- Professeur - Saisir une dépense : année scolaire d'imputation, professeur, date, libellé,
   montant, document justificatif. **Réservé au gestionnaire.**
 - Afficher le solde restant du professeur sélectionné **avant** la validation, puis
   le solde mis à jour après.
@@ -371,14 +371,14 @@ est faux. Si le compte doit changer son mot de passe, la connexion mène directe
 
 ### 2. Accueil
 
-Pour le gestionnaire : trois accès (*Saisir une dépense*, *Vue d'ensemble*,
+Pour le gestionnaire : trois accès (*Professeur - Saisir une dépense*, *Vue d'ensemble*,
 *Administration*) et un bandeau avec l'année courante et le total restant.
 Pour un professeur : redirection directe vers son espace.
 
 ### 3. Saisie d'une dépense — *gestionnaire*
 
 ```
- Saisir une dépense
+ Professeur - Saisir une dépense
 
  Année d'imputation  [ 2026-2027 v ]
  Professeur          [ Claire Martin v ]

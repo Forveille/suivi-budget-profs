@@ -61,6 +61,9 @@ test('construireAnnee recopie les taux de l’année source', () => {
   const ficheSource = { _id: '2026', elevesEcole: 130, montantAlloueForce: null, tauxParEleve: 5500, tauxAdministratif: 1300, partTranche1: 70 };
   const { fiche } = construireAnnee({ ...base, choix: [], ficheSource });
   assert.deepEqual([fiche.tauxParEleve, fiche.tauxAdministratif, fiche.partTranche1], [5500, 1300, 70]);
+  assert.equal(fiche.tauxExtraScolaire, 4250, 'source d’avant le taux extra-scolaire : 42,50 €');
+  const { fiche: suivante } = construireAnnee({ ...base, choix: [], ficheSource: { ...ficheSource, tauxExtraScolaire: 5000 } });
+  assert.equal(suivante.tauxExtraScolaire, 5000, 'recopié de la source');
 });
 
 test('construireAnnee refuse une année cible qui a déjà une fiche ou des dotations', () => {

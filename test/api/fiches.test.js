@@ -48,6 +48,7 @@ describe('routes de la fiche d’année', () => {
     const corps = (await fiche()).json();
     assert.equal(corps.montantAlloue, 735000);
     assert.equal(corps.administratif, 175000);
+    assert.equal(corps.extraScolaire, 595000, 'budget extra-scolaire, à part du montant alloué');
     assert.equal(corps.enveloppe1, 420000);
     assert.equal(corps.enveloppe2, 140000);
     assert.equal(corps.complete, true);
@@ -68,7 +69,7 @@ describe('routes de la fiche d’année', () => {
     await appeler('PUT', '/api/annees/2027', { elevesEcole: 140 });
     const reponse = await appeler('PUT', '/api/annees/2027', { montantAlloueForce: 100000, motif: 'essai' });
     assert.equal(reponse.statusCode, 400);
-    assert.match(reponse.json().message, /ne couvre pas l’administratif/);
+    assert.match(reponse.json().message, /ne couvre pas la part de l’école/);
     assert.equal((await db.collection('annees').findOne({ _id: '2027' })).montantAlloueForce, null);
   });
 
@@ -99,6 +100,7 @@ describe('routes de la fiche d’année', () => {
     const f2030 = await db.collection('annees').findOne({ _id: '2030' });
     assert.deepEqual([f2027.tauxParEleve, f2027.tauxAdministratif, f2027.partTranche1], [6000, 1000, 80]);
     assert.deepEqual([f2030.tauxParEleve, f2030.tauxAdministratif, f2030.partTranche1], [5250, 1250, 75]);
+    assert.deepEqual([f2027.tauxExtraScolaire, f2030.tauxExtraScolaire], [4250, 4250]);
   });
 
   it('PUT /api/annees/:annee refuse des élèves de l’école invalides', async () => {
@@ -146,6 +148,7 @@ describe('routes de la fiche d’année', () => {
     });
     assert.equal(reponse.statusCode, 200);
     assert.deepEqual(reponse.json().lignes.map((l) => l.part2), [22361, 26250, 28194, 24306, 38889]);
+    assert.equal(reponse.json().extraScolaire, 595000);
     assert.equal(await db.collection('annees').countDocuments(), 0);
     assert.equal(await db.collection('dotations').countDocuments(), 0);
   });

@@ -8,7 +8,13 @@ import { corpsMultipart, creerDossierTemporaire, supprimerDossierTemporaire, lis
 import { creerDepotParametres } from '../../src/depots/parametres.js';
 import { TAUX_DEFAUT } from '../../src/domaine/repartition.js';
 
-describe('routes des dépenses administratives', () => {
+/** Les deux budgets à part : mêmes règles, adresses et collections distinctes. 140 élèves. */
+const BUDGETS = [
+  { nom: 'école', prefixe: 'administratif', collection: 'depensesAdministratives', budget: 175000, introuvable: 'Cette dépense de l’école n’existe pas.' },
+  { nom: 'extra-scolaire', prefixe: 'extra-scolaire', collection: 'depensesExtraScolaires', budget: 595000, introuvable: 'Cette dépense extra-scolaire n’existe pas.' },
+];
+
+for (const cas of BUDGETS) describe(`routes du budget à part : ${cas.nom}`, () => {
   let db;
   let app;
   let dossier;
@@ -35,28 +41,28 @@ describe('routes des dépenses administratives', () => {
     const { payload, headers } = corpsMultipart(champs, fichiers);
     return app.inject({ method, url, payload, headers: { ...headers, cookie: avecCookie } });
   };
-  const creer = (champs = champsValides(), fichiers = []) => envoyer('POST', '/api/administratif/depenses', champs, fichiers);
-  const lire = async (requete = '/api/administratif') => {
+  const creer = (champs = champsValides(), fichiers = []) => envoyer('POST', `/api/${cas.prefixe}/depenses`, champs, fichiers);
+  const lire = async (requete = `/api/${cas.prefixe}`) => {
     const reponse = await app.inject({ method: 'GET', url: requete, headers: { cookie } });
     assert.equal(reponse.statusCode, 200, reponse.body);
     return reponse.json();
   };
 
-  describe('GET /api/administratif', () => {
-    it('should rendre budget 175000, dépensé et reste après deux dépenses', async () => {
+  describe('GET /api/:budget', () => {
+    it(`should rendre budget ${cas.budget}, dépensé et reste après deux dépenses`, async () => {
       assert.equal((await creer()).statusCode, 201);
       assert.equal((await creer(champsValides({ libelle: 'Crayons, livrets', montant: '8520', date: '2026-02-03' }))).statusCode, 201);
       const vue = await lire();
       assert.equal(vue.annee, '2026');
-      assert.equal(vue.budget, 175000);
+      assert.equal(vue.budget, cas.budget);
       assert.equal(vue.depense, 23760);
-      assert.equal(vue.reste, 151240);
+      assert.equal(vue.reste, cas.budget - 23760);
       assert.deepEqual(vue.depenses.map((d) => [d.libelle, d.montant, d.date]), [['Ramettes papier', 15240, '2026-01-12'], ['Crayons, livrets', 8520, '2026-02-03']]);
     });
 
-    it('should garder le budget administratif quand le montant alloué est forcé', async () => {
+    it('should garder le budget quand le montant alloué est forcé', async () => {
       await db.collection('annees').updateOne({ _id: '2026' }, { $set: { montantAlloueForce: 800000 } });
-      assert.equal((await lire()).budget, 175000);
+      assert.equal((await lire()).budget, cas.budget);
     });
 
     it('should rendre budget et reste null sans élèves de l’école, et accepter la saisie', async () => {
@@ -69,30 +75,30 @@ describe('routes des dépenses administratives', () => {
     });
 
     it('should rendre budget et reste null pour une année sans fiche', async () => {
-      const vue = await lire('/api/administratif?annee=2031');
-      assert.deepEqual(vue, { annee: '2031', budget: null, depense: 0, reste: null, depenses: [] });
+      const vue = await lire(`/api/${cas.prefixe}?annee=2031`);
+      assert.deepEqual(vue, { annee: '2031', budget: null, taux: null, depense: 0, reste: null, depenses: [] });
     });
 
     it('should rendre un reste négatif en cas de dépassement', async () => {
-      assert.equal((await creer(champsValides({ montant: '200000' }))).statusCode, 201);
+      assert.equal((await creer(champsValides({ montant: String(cas.budget + 25000) }))).statusCode, 201);
       assert.equal((await lire()).reste, -25000);
     });
 
     it('should refuser une année mal formée', async () => {
-      const reponse = await app.inject({ method: 'GET', url: '/api/administratif?annee=26', headers: { cookie } });
+      const reponse = await app.inject({ method: 'GET', url: `/api/${cas.prefixe}?annee=26`, headers: { cookie } });
       assert.equal(reponse.statusCode, 400);
       assert.equal(reponse.json().details.champ, 'annee');
     });
   });
 
-  describe('POST /api/administratif/depenses', () => {
+  describe('POST /api/:budget/depenses', () => {
     it('should enregistrer le justificatif sous 2026/<id>-<nom> sans exposer le chemin', async () => {
       const reponse = await creer(champsValides(), [pdf()]);
       assert.equal(reponse.statusCode, 201);
       const corps = reponse.json();
       assert.deepEqual(corps.document, { nomOrigine: 'Facture.pdf', taille: 16, typeMime: 'application/pdf' });
       assert.equal(JSON.stringify(corps).includes('cheminRelatif'), false);
-      const stockee = await db.collection('depensesAdministratives').findOne({});
+      const stockee = await db.collection(cas.collection).findOne({});
       assert.equal(stockee.document.cheminRelatif, `2026/${corps._id}-Facture.pdf`);
       assert.equal(stockee.professeurId, undefined, 'aucun professeur');
       assert.equal(await readFile(path.join(dossier, stockee.document.cheminRelatif), 'utf8'), '%PDF-1.4 contenu');
@@ -104,7 +110,7 @@ describe('routes des dépenses administratives', () => {
         const reponse = await creer(champsValides(extra), [pdf()]);
         assert.equal(reponse.statusCode, 400);
         assert.equal(reponse.json().details.champ, champ);
-        assert.equal(await db.collection('depensesAdministratives').countDocuments(), 0);
+        assert.equal(await db.collection(cas.collection).countDocuments(), 0);
         assert.deepEqual(await listerFichiers(dossier), []);
       });
     }
@@ -116,10 +122,10 @@ describe('routes des dépenses administratives', () => {
     });
   });
 
-  describe('PUT et DELETE /api/administratif/depenses/:id', () => {
+  describe('PUT et DELETE /api/:budget/depenses/:id', () => {
     it('should modifier le montant et déplacer le justificatif quand l’année change', async () => {
       const { _id } = (await creer(champsValides(), [pdf()])).json();
-      const reponse = await envoyer('PUT', `/api/administratif/depenses/${_id}`, { annee: '2027', montant: '9000' });
+      const reponse = await envoyer('PUT', `/api/${cas.prefixe}/depenses/${_id}`, { annee: '2027', montant: '9000' });
       assert.equal(reponse.statusCode, 200, reponse.body);
       assert.equal(reponse.json().annee, '2027');
       assert.equal(reponse.json().montant, 9000);
@@ -128,7 +134,7 @@ describe('routes des dépenses administratives', () => {
 
     it('should remplacer le justificatif et mettre l’ancien au rebut', async () => {
       const { _id } = (await creer(champsValides(), [pdf()])).json();
-      const reponse = await envoyer('PUT', `/api/administratif/depenses/${_id}`, {}, [pdf({ nomOrigine: 'Nouvelle.pdf' })]);
+      const reponse = await envoyer('PUT', `/api/${cas.prefixe}/depenses/${_id}`, {}, [pdf({ nomOrigine: 'Nouvelle.pdf' })]);
       assert.equal(reponse.statusCode, 200);
       assert.equal(reponse.json().document.nomOrigine, 'Nouvelle.pdf');
       assert.ok((await listerFichiers(dossier)).some((f) => f.includes('/supprimes/')));
@@ -136,29 +142,29 @@ describe('routes des dépenses administratives', () => {
 
     it('should supprimer la dépense et mettre son justificatif au rebut', async () => {
       const { _id } = (await creer(champsValides(), [pdf()])).json();
-      const reponse = await app.inject({ method: 'DELETE', url: `/api/administratif/depenses/${_id}`, headers: { cookie } });
+      const reponse = await app.inject({ method: 'DELETE', url: `/api/${cas.prefixe}/depenses/${_id}`, headers: { cookie } });
       assert.equal(reponse.statusCode, 204);
-      assert.equal(await db.collection('depensesAdministratives').countDocuments(), 0);
+      assert.equal(await db.collection(cas.collection).countDocuments(), 0);
       const fichiers = await listerFichiers(dossier);
       assert.equal(fichiers.length, 1);
       assert.ok(fichiers[0].includes('/supprimes/'));
     });
 
     it('should rendre 404 pour une dépense inconnue', async () => {
-      const reponse = await envoyer('PUT', '/api/administratif/depenses/6b0dcce3b137a5b0a5ee0000', { montant: '100' });
+      const reponse = await envoyer('PUT', `/api/${cas.prefixe}/depenses/6b0dcce3b137a5b0a5ee0000`, { montant: '100' });
       assert.equal(reponse.statusCode, 404);
-      assert.equal(reponse.json().message, 'Cette dépense administrative n’existe pas.');
+      assert.equal(reponse.json().message, cas.introuvable);
     });
   });
 
-  describe('GET /api/administratif/depenses/:id/document', () => {
+  describe('GET /api/:budget/depenses/:id/document', () => {
     it('should servir le justificatif, et 404 sans justificatif', async () => {
       const avec = (await creer(champsValides(), [pdf()])).json();
-      const reponse = await app.inject({ method: 'GET', url: `/api/administratif/depenses/${avec._id}/document`, headers: { cookie } });
+      const reponse = await app.inject({ method: 'GET', url: `/api/${cas.prefixe}/depenses/${avec._id}/document`, headers: { cookie } });
       assert.equal(reponse.statusCode, 200);
       assert.equal(reponse.body, '%PDF-1.4 contenu');
       const sans = (await creer()).json();
-      const absent = await app.inject({ method: 'GET', url: `/api/administratif/depenses/${sans._id}/document`, headers: { cookie } });
+      const absent = await app.inject({ method: 'GET', url: `/api/${cas.prefixe}/depenses/${sans._id}/document`, headers: { cookie } });
       assert.equal(absent.statusCode, 404);
       assert.equal(absent.json().message, 'Cette dépense n’a pas de justificatif.');
     });
@@ -169,13 +175,28 @@ describe('routes des dépenses administratives', () => {
     await creerProfesseurAvecCompte(db);
     const cookieProfesseur = await connexion(app, 'anne.durand');
     const appels = [
-      app.inject({ method: 'GET', url: '/api/administratif', headers: { cookie: cookieProfesseur } }),
-      envoyer('POST', '/api/administratif/depenses', champsValides(), [], cookieProfesseur),
-      envoyer('PUT', `/api/administratif/depenses/${_id}`, { montant: '1' }, [], cookieProfesseur),
-      app.inject({ method: 'DELETE', url: `/api/administratif/depenses/${_id}`, headers: { cookie: cookieProfesseur } }),
-      app.inject({ method: 'GET', url: `/api/administratif/depenses/${_id}/document`, headers: { cookie: cookieProfesseur } }),
+      app.inject({ method: 'GET', url: `/api/${cas.prefixe}`, headers: { cookie: cookieProfesseur } }),
+      envoyer('POST', `/api/${cas.prefixe}/depenses`, champsValides(), [], cookieProfesseur),
+      envoyer('PUT', `/api/${cas.prefixe}/depenses/${_id}`, { montant: '1' }, [], cookieProfesseur),
+      app.inject({ method: 'DELETE', url: `/api/${cas.prefixe}/depenses/${_id}`, headers: { cookie: cookieProfesseur } }),
+      app.inject({ method: 'GET', url: `/api/${cas.prefixe}/depenses/${_id}/document`, headers: { cookie: cookieProfesseur } }),
     ];
     for (const reponse of await Promise.all(appels)) assert.equal(reponse.statusCode, 403, reponse.body);
+  });
+
+  it('should garder ses dépenses à part de l’autre budget, jusque dans les adresses', async () => {
+    const autre = BUDGETS.find((b) => b !== cas);
+    const { _id } = (await creer()).json();
+    assert.deepEqual((await lire(`/api/${autre.prefixe}`)).depenses, []);
+    assert.equal(await db.collection(autre.collection).countDocuments(), 0);
+    const ailleurs = await app.inject({ method: 'DELETE', url: `/api/${autre.prefixe}/depenses/${_id}`, headers: { cookie } });
+    assert.equal(ailleurs.statusCode, 404);
+    assert.equal(await db.collection(cas.collection).countDocuments(), 1);
+  });
+
+  it('should calculer le même budget pour une fiche créée avant le taux extra-scolaire', async () => {
+    await db.collection('annees').updateOne({ _id: '2026' }, { $unset: { tauxExtraScolaire: '' } });
+    assert.equal((await lire()).budget, cas.budget);
   });
 
   it('should laisser la synthèse et la fiche de l’année inchangées', async () => {
