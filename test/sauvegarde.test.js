@@ -66,6 +66,24 @@ describe('sauvegarde et restitution', () => {
     assert.deepEqual(await readFile(path.join(documents, '2026', 'facture.pdf')), contenu, 'Le justificatif doit être identique octet pour octet.');
   });
 
+  it('la restitution remet toute la base dans l’état de la sauvegarde, y compris une collection apparue depuis', async () => {
+    const documents = path.join(dossierTemporaire, 'documents-collection-nouvelle');
+    await mkdir(documents, { recursive: true });
+    await db.collection('depensesExtraScolaires').drop().catch(() => {}); // n'existe pas encore au moment de la sauvegarde
+    await db.collection('professeurs').deleteMany({});
+    await db.collection('professeurs').insertOne({ _id: 'p-avant', nom: 'Avant', prenom: 'Sauvegarde', actif: true });
+    const { dossier } = await sauvegarder({
+      racineProjet: RACINE_PROJET, nomBase: NOM_BASE_TEST, dossierDocuments: documents, dossierSauvegardes: path.join(dossierTemporaire, 'sauvegardes-nouvelle'),
+    });
+    await db.collection('depensesExtraScolaires').insertOne({ annee: '2026', date: '2026-05-02', libelle: 'Car', montant: 30000, document: null });
+    await db.collection('professeurs').insertOne({ _id: 'p-apres', nom: 'Apres', prenom: 'Sauvegarde', actif: true });
+
+    await restituer({ racineProjet: RACINE_PROJET, nomBase: NOM_BASE_TEST, dossierDocuments: documents, archive: dossier, confirmer: async () => true });
+
+    assert.equal(await db.collection('depensesExtraScolaires').countDocuments(), 0, 'la dépense saisie après la sauvegarde a disparu');
+    assert.deepEqual((await db.collection('professeurs').find({}).toArray()).map((p) => p._id), ['p-avant']);
+  });
+
   it('la restitution demande confirmation en nommant la base et le dossier, et n’écrase rien si on refuse', async () => {
     const documents = path.join(dossierTemporaire, 'documents-confirmation');
     const sauvegardes = path.join(dossierTemporaire, 'sauvegardes-confirmation');
@@ -159,5 +177,101 @@ describe('sauvegarde et restitution', () => {
       restituer({ ...options, archive: dossierTemporaire, confirmer: async () => true }),
       /Docker Desktop.*docker compose up -d/s,
     );
+  });
+});
+
+describe('tri des sauvegardes : le disque ne se remplit pas', () => {
+  it('should garder les 14 plus récentes et la dernière de chacun des 12 derniers mois, et rien supprimer d’autre', async () => {
+    const { elaguerSauvegardes } = await import('../scripts/sauvegarde.js');
+    const dossier = await creerDossierTemporaire();
+    try {
+      const noms = [];
+      // 30 sauvegardes quotidiennes en novembre 2026, et deux par mois de janvier 2025 à octobre 2026.
+      for (let jour = 1; jour <= 30; jour += 1) noms.push(`2026-11-${String(jour).padStart(2, '0')}_12-30-00`);
+      for (let mois = 0; mois < 22; mois += 1) {
+        const date = new Date(2025, mois, 1);
+        const prefixe = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+        noms.push(`${prefixe}-05_12-30-00`, `${prefixe}-20_12-30-00`);
+      }
+      for (const nom of [...noms, 'a-garder-pas-une-sauvegarde']) await mkdir(path.join(dossier, nom));
+
+      const supprimees = await elaguerSauvegardes({ dossierSauvegardes: dossier, maintenant: new Date(2026, 11, 2) });
+
+      const restantes = (await readdir(dossier)).sort();
+      const attendues = [
+        ...noms.filter((n) => n.startsWith('2026-11-') && Number(n.slice(8, 10)) >= 17), // les 14 plus récentes
+        // la plus récente de chaque mois, de janvier à octobre 2026 : 12 mois en comptant décembre (vide) et novembre (déjà gardé)
+        ...['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'].map((m) => `${m}-20_12-30-00`),
+        'a-garder-pas-une-sauvegarde',
+      ].sort();
+      assert.deepEqual(restantes, attendues);
+      assert.equal(supprimees.length, noms.length + 1 - attendues.length);
+    } finally {
+      await supprimerDossierTemporaire(dossier);
+    }
+  });
+});
+
+describe('restitution : jamais de base vide sans moyen de revenir en arrière', () => {
+  /** Outils simulés : la lecture à blanc et la vraie restauration répondent comme on le demande. */
+  const outilsSimules = ({ journal, codeRestauration }) => ({
+    mode: 'simule',
+    exiger: async () => {},
+    viderBase: async () => { journal.push('vider'); },
+    executer: async (outil, args, { entree } = {}) => {
+      entree?.resume();
+      const aBlanc = args.includes('--dryRun');
+      journal.push(aBlanc ? 'lecture à blanc' : 'restaurer');
+      return aBlanc ? { code: 0, erreurs: '' } : { code: codeRestauration, erreurs: 'archive tronquée' };
+    },
+  });
+
+  const preparerArchive = async (dossier) => {
+    const archive = path.join(dossier, 'archive');
+    await mkdir(path.join(archive, 'documents'), { recursive: true });
+    await writeFile(path.join(archive, 'base.archive'), 'contenu');
+    await writeFile(path.join(archive, 'documents', 'ancien.txt'), 'de la sauvegarde');
+    const documents = path.join(dossier, 'documents');
+    await mkdir(documents, { recursive: true });
+    await writeFile(path.join(documents, 'actuel.txt'), 'à ne pas perdre');
+    return { archive, documents };
+  };
+
+  it('should faire une sauvegarde de sécurité après la lecture à blanc et avant de vider la base', async () => {
+    const dossier = await creerDossierTemporaire();
+    try {
+      const { archive, documents } = await preparerArchive(dossier);
+      const journal = [];
+      await restituer({
+        racineProjet: RACINE_PROJET, nomBase: 'suivi-budget-profs-test', dossierDocuments: documents, archive, confirmer: async () => true,
+        outils: outilsSimules({ journal, codeRestauration: 0 }),
+        sauvegarderAvant: async () => { journal.push('sécurité'); return { dossier: path.join(dossier, 'securite') }; },
+      });
+      assert.deepEqual(journal, ['lecture à blanc', 'sécurité', 'vider', 'restaurer']);
+      assert.deepEqual(await readdir(documents), ['ancien.txt']);
+    } finally {
+      await supprimerDossierTemporaire(dossier);
+    }
+  });
+
+  it('should remettre les justificatifs en place et nommer la sauvegarde de sécurité si la restauration échoue après le vidage', async () => {
+    const dossier = await creerDossierTemporaire();
+    try {
+      const { archive, documents } = await preparerArchive(dossier);
+      const securite = path.join(dossier, 'sauvegardes', '2026-12-02_10-00-00');
+      await assert.rejects(
+        restituer({
+          racineProjet: RACINE_PROJET, nomBase: 'suivi-budget-profs-test', dossierDocuments: documents, archive, confirmer: async () => true,
+          outils: outilsSimules({ journal: [], codeRestauration: 1 }),
+          sauvegarderAvant: async () => ({ dossier: securite }),
+        }),
+        (erreur) => erreur.message.includes('mongorestore a échoué') && erreur.message.includes(securite),
+      );
+      assert.deepEqual(await readdir(documents), ['actuel.txt'], 'les justificatifs actuels sont revenus');
+      assert.equal(await readFile(path.join(documents, 'actuel.txt'), 'utf8'), 'à ne pas perdre');
+      assert.deepEqual((await readdir(dossier)).filter((n) => n.startsWith('documents-remplaces-')), [], 'aucun dossier « remplacés » ne reste');
+    } finally {
+      await supprimerDossierTemporaire(dossier);
+    }
   });
 });

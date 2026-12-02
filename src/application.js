@@ -67,7 +67,7 @@ const creerDepots = (db) => (db
  * @param {{ db?: import('mongodb').Db | null, secretCookie?: string, cookieSecure?: boolean, journalisation?: boolean, dossierDocuments?: string }} [options]
  * @returns {import('fastify').FastifyInstance}
  */
-export function construireApplication({ db = null, secretCookie, cookieSecure = false, journalisation = false, dossierDocuments } = {}) {
+export function construireApplication({ db = null, secretCookie, cookieSecure = false, journalisation = false, dossierDocuments, https = null } = {}) {
   let depots = creerDepots(db);
   const obtenirDepots = () => depots;
   const stockage = creerStockage({ racine: dossierDocuments });
@@ -75,6 +75,8 @@ export function construireApplication({ db = null, secretCookie, cookieSecure = 
   // Les erreurs du cadre (adresse mal encodée, par exemple) partent avant tout
   // hook : elles doivent quand même sortir au format `{ message, details }`.
   const app = Fastify({
+    // Présent (certificat PFX), le site est servi en HTTPS : voir src/configuration.js.
+    ...(https ? { https } : {}),
     logger: journalisation ? configurationJournal : false,
     frameworkErrors: (erreur, requete, reponse) => {
       requete.log.warn({ err: erreur }, 'Erreur du cadre Fastify');

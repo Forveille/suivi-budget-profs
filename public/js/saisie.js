@@ -2,6 +2,7 @@ import { appel, envoyerFormulaire } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
 import { dateDuJour, decrireDotation, depasseLeRestant, sansDotation, versCentimes } from './calculs.js';
 import { TITRES_PROFESSEURS, construireTable, lignesProfesseur, nomComplet } from './tableau-professeurs.js';
+import { encartMontants } from './encart.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('saisie', moi);
@@ -44,22 +45,21 @@ function dessinerEncart() {
     encart.replaceChildren();
     return;
   }
-  const carte = creer('mg-card', { class: 'solde' });
-  if (sansDotation(ligne)) {
-    carte.append(
-      creer('p', {}, `Dotation de 0 € ou non enregistrée pour ce professeur sur l’année ${selecteurAnnee.value}. Vous pouvez saisir la facture quand même ; pensez à enregistrer la dotation dans l’administration.`),
-      creer('p', {}, `Déjà dépensé : ${enEuros(ligne?.depense ?? 0)} €`),
-      creer('p', { class: 'solde__restant' }, `Restant : ${enEuros(ligne?.restant ?? 0)} €`),
-      creer('a', { href: 'administration.html' }, 'Aller à l’administration'),
-    );
-  } else {
-    carte.append(
-      creer('p', {}, `Dotation : ${decrireDotation(ligne)}`),
-      creer('p', {}, `Déjà dépensé : ${enEuros(ligne.depense)} €`),
-      creer('p', { class: 'solde__restant' }, `Restant : ${enEuros(ligne.restant)} €`),
-    );
-  }
-  encart.replaceChildren(carte);
+  const restant = ligne?.restant ?? 0;
+  const sans = sansDotation(ligne);
+  encart.replaceChildren(encartMontants({
+    lignes: [
+      ['Dotation', sans ? 'aucune enregistrée' : decrireDotation(ligne)],
+      ['Déjà dépensé', `${enEuros(ligne?.depense ?? 0)} €`],
+    ],
+    final: { libelle: 'Restant', valeur: `${enEuros(restant)} €`, alerte: restant < 0 },
+    notes: sans
+      ? [
+        creer('p', {}, `Dotation de 0 € ou non enregistrée pour ce professeur sur l’année ${selecteurAnnee.value}. Vous pouvez saisir la facture quand même ; pensez à enregistrer la dotation dans l’administration.`),
+        creer('a', { href: 'administration.html' }, 'Aller à l’administration'),
+      ]
+      : [],
+  }));
 }
 
 /** Le tableau de la vue d'ensemble, réduit au professeur choisi, sans Modifier / Supprimer. */

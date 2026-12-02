@@ -281,6 +281,16 @@ describe('espace professeur', () => {
       assert.equal(reponse.body, '%PDF-1.4 facture.pdf');
     });
 
+    it('affiche son justificatif dans la page avec ?apercu=1, jamais celui d’un collègue', async () => {
+      const deAnne = await depenserAvecJustificatif(anne, '2026', 5000);
+      const dePaul = await depenserAvecJustificatif(paul, '2026', 123456, 'facture-de-paul.pdf');
+      const sienne = await app.inject({ method: 'GET', url: `/api/mon-espace/depenses/${deAnne._id}/document?apercu=1`, headers: { cookie } });
+      assert.equal(sienne.statusCode, 200);
+      assert.equal(sienne.headers['content-disposition'], 'inline; filename*=UTF-8\'\'facture.pdf');
+      const collegue = await app.inject({ method: 'GET', url: `/api/mon-espace/depenses/${dePaul._id}/document?apercu=1`, headers: { cookie } });
+      assert.equal(collegue.statusCode, 404);
+    });
+
     it('rend le même 404 sur la dépense d’un collègue, une dépense inconnue, un identifiant mal formé ou une dépense sans justificatif', async () => {
       const deAnne = await depenserAvecJustificatif(anne, '2026', 5000);
       const dePaul = await depenserAvecJustificatif(paul, '2026', 123456, 'facture-de-paul.pdf');

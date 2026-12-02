@@ -158,6 +158,14 @@ for (const cas of BUDGETS) describe(`routes du budget à part : ${cas.nom}`, () 
   });
 
   describe('GET /api/:budget/depenses/:id/document', () => {
+    it('should afficher le justificatif dans la page avec ?apercu=1', async () => {
+      const avec = (await creer(champsValides(), [pdf()])).json();
+      const reponse = await app.inject({ method: 'GET', url: `/api/${cas.prefixe}/depenses/${avec._id}/document?apercu=1`, headers: { cookie } });
+      assert.equal(reponse.statusCode, 200);
+      assert.equal(reponse.headers['content-disposition'], "inline; filename*=UTF-8''Facture.pdf");
+      assert.equal(reponse.headers['content-type'], 'application/pdf');
+    });
+
     it('should servir le justificatif, et 404 sans justificatif', async () => {
       const avec = (await creer(champsValides(), [pdf()])).json();
       const reponse = await app.inject({ method: 'GET', url: `/api/${cas.prefixe}/depenses/${avec._id}/document`, headers: { cookie } });

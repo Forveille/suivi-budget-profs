@@ -1,10 +1,10 @@
 import 'dotenv/config';
 import { construireApplication } from './application.js';
+import { demarrerRedirection, lireConfiguration } from './configuration.js';
 import { connecter, creerIndex, fermer } from './base.js';
 import { MESSAGE_BASE_ABSENTE } from './autorisation.js';
 
-const HOTE = '127.0.0.1';
-const PORT = Number(process.env.PORT ?? 3000);
+const configuration = lireConfiguration(process.env);
 const DELAI_NOUVELLE_TENTATIVE_MS = 10_000;
 
 const app = construireApplication({
@@ -13,6 +13,7 @@ const app = construireApplication({
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   journalisation: true,
   dossierDocuments: process.env.DOCUMENTS_DIR ?? './documents',
+  https: configuration.https,
 });
 
 if (!process.env.SECRET_COOKIE) {
@@ -50,5 +51,15 @@ async function arreter() {
 process.on('SIGINT', arreter);
 process.on('SIGTERM', arreter);
 
-await app.listen({ host: HOTE, port: PORT });
+await app.listen({ host: configuration.hote, port: configuration.port });
+// Sur l'ordinateur de l'école : http://pc-direction renvoie vers https://pc-direction.
+if (configuration.https && configuration.portRedirection !== null) {
+  demarrerRedirection({
+    portHttps: configuration.port,
+    port: configuration.portRedirection,
+    hote: configuration.hote,
+    avertir: (message) => app.log.warn(message),
+  });
+  app.log.info(`Redirection http → https sur le port ${configuration.portRedirection}.`);
+}
 boucleDeConnexion();

@@ -1,6 +1,8 @@
 import { appel, envoyerFormulaire } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
 import { champsModifies, dateDuJour, depasseLeRestant, saisieEnEuros, versCentimes } from './calculs.js';
+import { boutonApercu, peutApercevoir } from './apercu.js';
+import { encartMontants } from './encart.js';
 
 const majuscule = (texte) => texte.charAt(0).toUpperCase() + texte.slice(1);
 
@@ -50,22 +52,25 @@ export async function demarrerBudgetAPart({ page, prefixe, budget: libelleBudget
       zoneBudget.replaceChildren();
       return;
     }
-    const carte = creer('mg-card', { class: 'solde' });
+    const titre = `${majuscule(libelleBudget)} ${vue.annee}`;
     if (vue.budget === null) {
-      carte.append(
-        creer('p', {}, `${majuscule(libelleBudget)} ${vue.annee} non calculé : saisissez le nombre d’élèves de l’école dans l’administration.`),
-        creer('p', {}, `Déjà dépensé : ${euros(vue.depense)}`),
-        creer('a', { href: 'administration.html' }, 'Aller à l’administration'),
-      );
-    } else {
-      carte.append(
-        creer('p', {}, `${majuscule(libelleBudget)} ${vue.annee} : ${euros(vue.budget)}${vue.taux === null ? '' : ` (${euros(vue.taux)} par élève)`}`),
-        creer('p', {}, `Déjà dépensé : ${euros(vue.depense)}`),
-        creer('p', { class: 'solde__restant' }, `Reste : ${euros(vue.reste)}`),
-      );
-      if (vue.reste < 0) carte.append(creer('mg-message', { variant: 'warning' }, `Le ${libelleBudget} est dépassé de ${euros(-vue.reste)}.`));
+      zoneBudget.replaceChildren(encartMontants({
+        lignes: [[titre, 'non calculé'], ['Déjà dépensé', euros(vue.depense)]],
+        notes: [
+          creer('p', {}, 'Saisissez le nombre d’élèves de l’école dans l’administration pour calculer ce budget.'),
+          creer('a', { href: 'administration.html' }, 'Aller à l’administration'),
+        ],
+      }));
+      return;
     }
-    zoneBudget.replaceChildren(carte);
+    zoneBudget.replaceChildren(encartMontants({
+      lignes: [
+        [vue.taux === null ? titre : `${titre} (${euros(vue.taux)} par élève)`, euros(vue.budget)],
+        ['Déjà dépensé', euros(vue.depense)],
+      ],
+      final: { libelle: 'Reste', valeur: euros(vue.reste), alerte: vue.reste < 0 },
+      notes: vue.reste < 0 ? [creer('mg-message', { variant: 'warning' }, `Le ${libelleBudget} est dépassé de ${euros(-vue.reste)}.`)] : [],
+    }));
   }
 
   function dessinerDepassement() {
@@ -92,7 +97,9 @@ export async function demarrerBudgetAPart({ page, prefixe, budget: libelleBudget
   function ligneDepense(depense, rang) {
     const piece = creer('td');
     if (depense.document) {
-      piece.append(creer('a', { href: `/api/${prefixe}/depenses/${depense._id}/document` }, `Télécharger ${depense.document.nomOrigine}`));
+      const adresse = `/api/${prefixe}/depenses/${depense._id}/document`;
+      if (peutApercevoir(depense.document)) piece.append(boutonApercu(adresse, depense.document.nomOrigine), ' ');
+      piece.append(creer('a', { href: adresse }, `Télécharger ${depense.document.nomOrigine}`));
     } else {
       piece.append(document.createTextNode('aucun justificatif'));
     }

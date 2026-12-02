@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { constants, copyFile, mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { erreurIntrouvable, erreurValidation } from './erreurs.js';
-import { cheminDocument, cheminRebut, verifierFichier } from './domaine/fichiers.js';
+import { cheminDocument, cheminRebut, typeApercu, verifierFichier } from './domaine/fichiers.js';
 
 const TYPE_PAR_DEFAUT = 'application/octet-stream';
 const TYPE_MIME_SUR = /^[A-Za-z0-9][A-Za-z0-9.+-]*\/[A-Za-z0-9][A-Za-z0-9.+-]*$/;
@@ -107,12 +107,15 @@ export function creerStockage({ racine } = {}) {
     },
 
     /**
-     * Envoie le justificatif en téléchargement. Ne suppose rien du rôle de
+     * Envoie le justificatif en téléchargement ou, avec `apercu`, pour l'afficher dans la page
+     * (images et PDF seulement, voir `typeApercu`). Ne suppose rien du rôle de
      * l'appelant : l'autorisation est faite en amont, par la route.
      * @param {import('fastify').FastifyReply} reponse
      * @param {{ nomOrigine: string, cheminRelatif: string, typeMime: string }} document
+     * @param {{ apercu?: boolean }} [options]
      */
-    async servirDocument(reponse, document) {
+    async servirDocument(reponse, document, { apercu = false } = {}) {
+      const typeAffichable = apercu ? typeApercu(document.nomOrigine) : null;
       let taille;
       try {
         ({ size: taille } = await stat(cheminAbsolu(document.cheminRelatif)));
@@ -121,9 +124,9 @@ export function creerStockage({ racine } = {}) {
         throw erreur;
       }
       return reponse
-        .header('Content-Type', typeMimeSur(document.typeMime))
+        .header('Content-Type', typeAffichable ?? typeMimeSur(document.typeMime))
         .header('Content-Length', taille)
-        .header('Content-Disposition', `attachment; filename*=UTF-8''${encoderNom(document.nomOrigine)}`)
+        .header('Content-Disposition', `${typeAffichable ? 'inline' : 'attachment'}; filename*=UTF-8''${encoderNom(document.nomOrigine)}`)
         .header('X-Content-Type-Options', 'nosniff')
         .send(createReadStream(cheminAbsolu(document.cheminRelatif)));
     },
