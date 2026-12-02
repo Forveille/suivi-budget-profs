@@ -11,7 +11,8 @@
     "start": "node src/serveur.js",
     "sauvegarde": "node scripts/sauvegarde.js",
     "restitution": "node scripts/restitution.js",
-    "passage-annee-civile": "node scripts/passage-annee-civile.js"
+    "passage-annee-civile": "node scripts/passage-annee-civile.js",
+    "boite-a-outils": "node scripts/boite-a-outils.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

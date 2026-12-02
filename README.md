@@ -6,9 +6,10 @@ Le gestionnaire enregistre les factures de chaque professeur, avec leur justific
 en décembre, il crée l'année suivante. Chaque année est indépendante : ce qui n'est pas dépensé ne passe pas à l'année suivante.
 Chaque professeur peut se connecter pour consulter son propre solde, en lecture seule.
 
-> **Cette version n'est pas prête pour le réseau.** Elle ne fonctionne que sur la machine où elle tourne.
-> Ne l'ouvrez pas aux professeurs avant d'avoir fait tout ce qui est listé dans
-> [Pour ouvrir l'outil aux professeurs](#pour-ouvrir-loutil-aux-professeurs).
+> **Deux façons de faire tourner l'outil :**
+> - **sur votre poste**, pour le modifier et le tester (Docker, `npm start`, `npm test`) : sections [Prérequis](#prérequis) à [Lancer les tests](#lancer-les-tests) ;
+> - **sur l'ordinateur de l'école**, pour les professeurs : section [Installer sur l'ordinateur de l'école](#installer-sur-lordinateur-de-lécole),
+>   avec une boîte à outils qui installe tout (aucun outil préalable, pas de Docker).
 
 ## Prérequis
 
@@ -90,7 +91,7 @@ Un exemple, pour une école de 140 élèves, avec les taux par défaut (52,50 �
 1. **Décembre — créer l'année suivante** : menu **Nouvelle année**. Saisissez le nombre d'élèves de l'école, éventuellement le montant alloué et les taux par élève,
    puis, pour chaque professeur actif, ses élèves de janvier. L'aperçu du partage s'affiche en direct.
    La validation crée l'année et en fait l'année courante.
-2. **Toute l'année** : saisissez les factures (**Professeur - Saisir une dépense**).
+2. **Toute l'année** : saisissez les factures (**Professeurs › Saisir une dépense**).
    Les fournitures de l'école (papier de photocopieuse, crayons, livrets…) se saisissent à part, dans le menu **École** :
    elles s'imputent sur le budget de l'école de l'année (élèves de l'école en janvier × part de l'école par élève, soit 1 750,00 € pour 140 élèves au taux par défaut).
    La page montre le budget, le dépensé et le reste, et la liste des dépenses à corriger ou supprimer. Ce budget ne touche jamais
@@ -161,7 +162,7 @@ Docker Desktop doit être lancé et la base démarrée (`docker compose up -d`).
 La commande écrit un dossier daté, par exemple `2026-11-28_14-05-09`, dans `SAUVEGARDE_DIR`
 (par défaut `../sauvegardes-suivi-budget`, c'est-à-dire **à côté** du dossier de l'application, pas dedans).
 Il contient `base.archive` (la base) et `documents/` (copie des justificatifs).
-Sauvegardez de préférence quand personne n'est en train de Professeur - Saisir une dépense : le comportement d'une sauvegarde prise en pleine écriture n'a pas été vérifié.
+Sauvegardez de préférence quand personne n'est en train de saisir une dépense : le comportement d'une sauvegarde prise en pleine écriture n'a pas été vérifié.
 
 **Une sauvegarde rangée sur la même machine disparaît avec elle** (disque mort, vol, effacement).
 Copiez régulièrement le dossier daté ailleurs : clé USB, OneDrive.
@@ -216,19 +217,127 @@ noms accessibles des contrôles, absence totale d'écriture dans l'espace profes
 et **non par un test qui s'exécute** : le projet n'a pas d'étape de build ni de lanceur de tests de DOM. Seule la logique pure (`public/js/calculs.js`) et le serveur sont testés automatiquement.
 Une régression sur ces points ne serait donc pas signalée par `npm test`.
 
-## Pour ouvrir l'outil aux professeurs
+## Installer sur l'ordinateur de l'école
 
-**Aujourd'hui, ce n'est pas prêt.** L'application n'écoute que sur la machine elle-même (`127.0.0.1`), sans HTTPS, et rien ne sauvegarde automatiquement.
-Avant de la proposer aux professeurs, il reste à faire :
+Cette section est pour vous, sans connaissance technique. À la fin, les professeurs consultent leur solde depuis les postes de l'école,
+et vous gérez tout depuis n'importe quel poste de l'école. Rien n'est ouvert sur Internet.
 
-- [ ] **Une machine allumée** en permanence (ou aux heures où les professeurs consultent) pour héberger l'application et la base.
-- [ ] **Une adresse stable** que les professeurs peuvent taper (nom de machine ou nom de domaine, pas `localhost`).
-- [ ] **HTTPS** : les mots de passe ne doivent jamais circuler en clair sur le réseau. Il faut un certificat et, en pratique, un serveur frontal (proxy inverse) devant l'application.
-- [ ] **`COOKIE_SECURE=true`** dans `.env`, une fois l'HTTPS en place (sinon le cookie de session circule sans protection ; mais à `true` il ne fonctionne plus en `http://`).
-- [ ] **Écoute hors boucle locale** : l'hôte `127.0.0.1` est écrit en dur dans `src/serveur.js` ; il faut le rendre configurable (ou placer le proxy inverse sur la même machine, ce qui évite de l'ouvrir).
-  Laissez la base MongoDB sur `127.0.0.1` : elle n'a pas de mot de passe et ne doit jamais être exposée.
-- [ ] **Sauvegarde automatisée** : aujourd'hui `npm run sauvegarde` est lancé à la main. Programmez-la (tâche planifiée Windows) et copiez le résultat hors de la machine.
-- [ ] Un `SECRET_COOKIE` long et aléatoire, propre à cette installation.
+### Ce qu'il faut
+
+- Un ordinateur sous **Windows 11**, sur le réseau de l'école, **allumé** quand les professeurs consultent (le site démarre tout seul à l'allumage).
+- Un compte **administrateur** sur cet ordinateur, **avec un mot de passe** (indispensable pour le Bureau à distance).
+- Un accès à **Internet** pendant l'installation (les outils se téléchargent).
+- Pour ouvrir cet ordinateur à distance (Bureau à distance) : Windows 11 **Professionnel** ou **Éducation**. Sur l'édition Famille, tout le reste fonctionne.
+
+**Conseil, avant d'installer** : donnez à l'ordinateur un nom simple, car c'est l'adresse que taperont les professeurs.
+*Paramètres › Système › Informations système › Renommer ce PC*, par exemple `SUIVI-BUDGET`, puis redémarrez. Ici, on l'appelle `NOM-DU-PC`.
+
+### 1. Fabriquer la boîte à outils (sur votre poste)
+
+Dans le dossier de l'application, sur **votre** poste :
+
+```bash
+npm run boite-a-outils
+```
+
+Vous obtenez `dist\suivi-budget-installation.zip`. Copiez-le sur l'ordinateur de l'école (clé USB, partage réseau…).
+
+### 2. Installer (sur l'ordinateur de l'école)
+
+1. **Dézippez** le fichier : clic droit sur le zip › *Extraire tout…* › *Extraire*. (Ne lancez rien depuis l'intérieur du zip.)
+2. Dans le dossier extrait, **double-cliquez sur `Installer.cmd`**.
+   - Si Windows affiche « *Windows a protégé votre ordinateur* » : cliquez sur *Informations complémentaires*, puis *Exécuter quand même*.
+   - Windows demande « *Voulez-vous autoriser cette application à apporter des modifications…* » : cliquez sur **Oui**.
+3. Une fenêtre noire déroule l'installation, étape par étape. **Comptez 5 à 15 minutes** (téléchargements). Ne la fermez pas.
+4. À la fin, elle affiche un **résumé** (aussi enregistré dans `C:\SuiviBudget\LISEZ-MOI-installation.txt`) et ouvre le site.
+   La première fois, le site propose la **Première configuration** : l'année courante et votre compte administrateur (voir [Premier lancement](#premier-lancement)).
+
+Si la fenêtre affiche « *L'installation s'est arrêtée* », lisez la raison donnée, corrigez (souvent : pas d'Internet), puis relancez `Installer.cmd` : rien n'est perdu.
+Si l'école passe par un **proxy** pour aller sur Internet, le téléchargement des dépendances du site (étape « Site ») peut échouer : demandez alors à la personne qui gère le réseau.
+
+Ce que l'installation met en place :
+
+- tout dans **`C:\SuiviBudget`** : le site, ses outils (Node.js, MongoDB, téléchargés depuis leurs sites officiels et vérifiés par leur empreinte),
+  la base, les justificatifs (`donnees\`), les sauvegardes, le certificat, la configuration (`config\site.env`) et les journaux.
+  Ce dossier est **réservé au système et aux administrateurs** : un autre compte Windows du PC ne peut ni le lire ni le modifier.
+  Pour l'ouvrir dans l'Explorateur, Windows vous demandera une autorisation (*Continuer*) ;
+- le **démarrage automatique** de la base et du site à l'allumage du PC, même sans session ouverte (tâches planifiées « Suivi budget - … ») ;
+- une **sauvegarde automatique chaque jour** à 12 h 30 (ou dès que le PC est allumé, s'il était éteint), dans `C:\SuiviBudget\sauvegardes` ;
+- le **pare-feu** : le site (ports 443 et 80) est ouvert aux postes **du réseau de l'école seulement** ; la base, elle, n'est jamais visible du réseau ;
+- le **Bureau à distance**, depuis le réseau de l'école seulement ;
+- **MongoDB Compass**, pour consulter et modifier la base ;
+- sur le bureau : *Suivi budget (site)*, *Suivi budget - Sauvegarder maintenant*, *Suivi budget - Restituer une sauvegarde*, *Suivi budget - Consulter la base*.
+  *Sauvegarder* et *Restituer* demandent l'autorisation d'administrateur (cliquez sur **Oui**).
+
+### 3. Ce que voient les professeurs
+
+Ils ouvrent leur navigateur sur un poste de l'école et tapent **`https://NOM-DU-PC`** (ou simplement `NOM-DU-PC` : `http://` renvoie vers `https://`).
+
+**La première fois, le navigateur avertit** : « *Votre connexion n'est pas privée* » (Edge, Chrome) ou « *Attention : risque probable de sécurité* » (Firefox).
+C'est normal : le certificat a été créé par l'installation, pas par une autorité connue des navigateurs. La connexion est bien chiffrée.
+
+- Edge ou Chrome : *Paramètres avancés* › *Continuer vers NOM-DU-PC (non sécurisé)*.
+- Firefox : *Avancé…* › *Accepter le risque et poursuivre*.
+
+**Pour supprimer cet avertissement sur un poste** (facultatif, à faire une fois par poste, avec un compte administrateur du poste) :
+copiez `C:\SuiviBudget\certificat\suivi-budget.cer` sur le poste, double-cliquez dessus › *Installer le certificat…* › *Ordinateur local* ›
+*Placer tous les certificats dans le magasin suivant* › *Parcourir* › **Autorités de certification racines de confiance** › *Suivant* › *Terminer*.
+Redémarrez le navigateur. (Firefox garde ses propres réglages : il faut y accepter l'avertissement une fois.)
+
+Les professeurs ne peuvent pas atteindre le site depuis chez eux : c'est voulu.
+
+### 4. Vous, depuis l'ordinateur de l'école ou un autre poste
+
+- **Le site** : `https://NOM-DU-PC`, depuis n'importe quel poste de l'école, avec votre compte administrateur du site.
+- **Ouvrir l'ordinateur de l'école à distance** : sur un autre poste de l'école, touche Windows, tapez **Connexion Bureau à distance**,
+  ordinateur `NOM-DU-PC`, puis le compte Windows et le mot de passe **de l'ordinateur de l'école**. Vous retrouvez son bureau et ses raccourcis.
+- **Consulter ou modifier la base** : sur l'ordinateur de l'école (ou par le Bureau à distance), double-cliquez sur *Suivi budget - Consulter la base*,
+  puis *Connect* ; la base s'appelle `suivi-budget-profs`. (Si le raccourci n'ouvre pas la connexion : collez l'adresse
+  `mongodb://127.0.0.1:27018/?directConnection=true` dans Compass.)
+
+  **Prudence avec les modifications dans Compass** : le site recalcule dotations et soldes à partir de ce qui est enregistré, donc une correction
+  (un effectif, un montant de dépense) se répercute bien. Mais Compass ne demande **aucun motif** et la modification **n'entre pas dans l'historique** ;
+  une valeur mal tapée (du texte à la place d'un nombre, un montant en euros au lieu de centimes : `12,50 €` s'écrit `1250`) peut casser l'affichage.
+  **Faites une sauvegarde avant** (*Suivi budget - Sauvegarder maintenant*), et préférez le site quand il sait faire la modification.
+
+### 5. Sauvegarder et restituer
+
+- **Automatique** : une sauvegarde par jour dans `C:\SuiviBudget\sauvegardes` (un dossier daté, avec la base et les justificatifs).
+  Pour que le disque ne se remplisse pas, seules les **14 plus récentes** et **la dernière de chaque mois sur un an** sont gardées ; les autres sont supprimées après chaque nouvelle sauvegarde réussie.
+- **À la main** : *Suivi budget - Sauvegarder maintenant* sur le bureau ; la fenêtre indique le dossier créé.
+- **Copiez régulièrement** le dernier dossier de `C:\SuiviBudget\sauvegardes` sur une clé USB : une sauvegarde restée sur le PC disparaît avec lui.
+- **Restituer** : glissez le dossier daté voulu sur le raccourci *Suivi budget - Restituer une sauvegarde*, lisez l'avertissement, tapez `oui`.
+  La base est remplacée par celle de la sauvegarde ; les justificatifs actuels ne sont pas détruits mais déplacés à côté (voir [Restituer une sauvegarde](#restituer-une-sauvegarde)).
+  Juste avant, une **sauvegarde de sécurité** de l'état actuel est faite automatiquement : en cas de problème, la fenêtre indique son dossier, à restituer pour revenir en arrière.
+  Faites-le quand personne n'utilise le site.
+
+### 6. Mettre à jour le site (après une modification sur votre poste)
+
+1. Sur **votre poste** : modifiez, puis vérifiez (`npm test`, `npm start` et <http://localhost:3000>). Votre poste garde Docker et ses habitudes : rien ne change pour vous.
+2. Toujours sur votre poste : `npm run boite-a-outils`.
+3. Copiez le nouveau zip sur l'ordinateur de l'école, dézippez-le, double-cliquez sur `Installer.cmd`.
+
+L'installation reconnaît une installation existante : elle **remplace seulement le site** et garde la base, les justificatifs, le secret des sessions
+(personne n'est déconnecté), le certificat et les sauvegardes. Les professeurs sont simplement coupés une minute.
+Les réglages de `config\site.env` sont réécrits par l'installation : n'y faites pas de modification à la main, elle serait perdue.
+Si une sauvegarde ou une restitution est en cours, l'installation refuse de continuer : attendez la fin, puis relancez.
+
+### Si quelque chose ne va pas
+
+| Ce qui se passe | Que faire |
+|---|---|
+| Le site ne répond pas | Redémarrez l'ordinateur de l'école (attendez 1 à 2 minutes). Sinon, regardez `C:\SuiviBudget\journaux\site.log` et `base.log`. |
+| « La base de données est injoignable » | La base démarre plus lentement que le site : attendez une minute, le site se reconnecte tout seul. Sinon, redémarrez le PC. |
+| Un professeur ne joint pas le site | Vérifiez qu'il est sur le réseau de l'école et qu'il tape bien `https://NOM-DU-PC`. Essayez avec l'adresse IP indiquée dans le résumé de l'installation. Si les postes des professeurs sont sur **un autre réseau** que l'ordinateur de l'école (réseau pédagogique et réseau administratif séparés, par exemple), le pare-feu les bloque : il n'ouvre le site qu'au réseau de l'ordinateur. Demandez à la personne qui gère le réseau. |
+| Vous avez renommé l'ordinateur après l'installation | Supprimez le dossier `C:\SuiviBudget\certificat`, puis relancez `Installer.cmd` : un nouveau certificat est créé au nouveau nom. |
+| Rien ne va plus | Relancez `Installer.cmd` : il remet tout en place sans toucher aux données. |
+
+### Ce qui protège les données
+
+- Les mots de passe et les pages circulent **chiffrés** (HTTPS), avec un cookie de session réservé au HTTPS.
+- Le site n'est joignable **que depuis le réseau de l'école** ; la base, elle, **seulement depuis l'ordinateur de l'école lui-même** (elle n'a pas de mot de passe).
+- Le secret des sessions et le mot de passe du certificat sont tirés au hasard à l'installation (`C:\SuiviBudget\config\site.env`) : ne diffusez pas ce fichier.
+- L'ordinateur de l'école doit rester à jour (Windows Update) et son compte administrateur avoir un mot de passe solide.
 
 ## Aide-mémoire des commandes
 
@@ -240,3 +349,4 @@ Avant de la proposer aux professeurs, il reste à faire :
 | `npm run restitution <dossier>` | restaure une sauvegarde, après confirmation |
 | `npm run passage-annee-civile -- 2026` | une seule fois : efface les essais et passe à l'année civile, après confirmation |
 | `npm test` | lance les tests |
+| `npm run boite-a-outils` | fabrique `dist/suivi-budget-installation.zip`, à installer sur l'ordinateur de l'école |

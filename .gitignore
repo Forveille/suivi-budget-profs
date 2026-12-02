@@ -3,3 +3,5 @@ documents/
 .env
 sauvegardes/
 .superpowers/
+dist/
+documents-remplaces-*/
