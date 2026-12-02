@@ -85,7 +85,7 @@ export const ENTREES_ADMINISTRATEUR = [
   {
     libelle: 'Professeurs',
     enfants: [
-      { page: 'saisie', href: 'saisie.html', libelle: 'Professeur - Saisir une dépense' },
+      { page: 'saisie', href: 'saisie.html', libelle: 'Saisir une dépense' },
       { page: 'vue-ensemble', href: 'vue-ensemble.html', libelle: 'Vue d’ensemble' },
     ],
   },
@@ -94,7 +94,7 @@ export const ENTREES_ADMINISTRATEUR = [
   {
     libelle: 'Administration de l’année',
     enfants: [
-      { page: 'administration', href: 'administration.html', libelle: 'Paramétrer les profs et l’année' },
+      { page: 'administration', href: 'administration.html', libelle: 'Paramétrer les professeurs et l’année en cours' },
       { page: 'tranche2', href: 'tranche2.html', libelle: 'Tranche 2 de l’année en cours' },
       { page: 'cloture', href: 'cloture.html', libelle: 'Création de la nouvelle année' },
     ],

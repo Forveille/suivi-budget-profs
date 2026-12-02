@@ -269,7 +269,7 @@ function dessinerDetail() {
   ajouter('Montant alloué', alloue);
   ajouter('Budget École', `${euros(v.administratif)} (nombre d'élèves dans l'école * 12.50)`);
   ajouter('Budget Extra-scolaire', v.extraScolaire === null ? euros(null) : `${euros(v.extraScolaire)} (nombre d'élèves dans l'école * 42.50)`);
-  ajouter('À partager entre professeur en 2 tranches', euros(v.aPartager));
+  ajouter('À partager entre professeurs en 2 tranches', euros(v.aPartager));
   ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
   const enveloppe2 = v.enveloppe2 === null ? euros(null) : libelleEnveloppe2(v.enveloppe2, v.reversements);
   ajouter('Tranche 2 (septembre, 25 %)', v.tranche2Repartie || v.enveloppe2 === null ? enveloppe2 : `${enveloppe2}, non répartie`);

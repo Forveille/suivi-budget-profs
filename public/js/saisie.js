@@ -119,7 +119,7 @@ montant.addEventListener('value-change', dessinerDepassement);
 
 formulaire.addEventListener('form-submit', async () => {
   if (!initialise) {
-    afficherErreur('La page n’a pas pu se charger : rechargez-la avant de Professeur - Saisir une dépense.');
+    afficherErreur('La page n’a pas pu se charger : rechargez-la avant de saisir une dépense.');
     return;
   }
   if (!formulaire.valid) return;
@@ -176,7 +176,7 @@ try {
   par('zone-professeur').append(selecteurProfesseur);
   date.value = dateDuJour(new Date());
   initialise = true;
-  if (professeurs.length === 0) afficherMessage('Aucun professeur actif : ajoutez-en un dans l’administration avant de Professeur - Saisir une dépense.', 'warning');
+  if (professeurs.length === 0) afficherMessage('Aucun professeur actif : ajoutez-en un dans l’administration avant de saisir une dépense.', 'warning');
 } catch (erreur) {
   effacerMessages();
   afficherErreur(erreur.message);

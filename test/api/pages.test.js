@@ -965,11 +965,11 @@ describe('menu du gestionnaire : liens parents et enfants', () => {
     const plan = ENTREES_ADMINISTRATEUR.map((e) => (e.enfants ? [e.libelle, e.enfants.map((x) => [x.libelle, x.href])] : [e.libelle, e.href]));
     assert.deepEqual(plan, [
       ['Accueil', 'index.html'],
-      ['Professeurs', [['Professeur - Saisir une dépense', 'saisie.html'], ['Vue d’ensemble', 'vue-ensemble.html']]],
+      ['Professeurs', [['Saisir une dépense', 'saisie.html'], ['Vue d’ensemble', 'vue-ensemble.html']]],
       ['École', 'administratif.html'],
       ['Extra-scolaire', 'extra-scolaire.html'],
       ['Administration de l’année', [
-        ['Paramétrer les profs et l’année', 'administration.html'],
+        ['Paramétrer les professeurs et l’année en cours', 'administration.html'],
         ['Tranche 2 de l’année en cours', 'tranche2.html'],
         ['Création de la nouvelle année', 'cloture.html'],
       ]],
@@ -990,5 +990,35 @@ describe('menu du gestionnaire : liens parents et enfants', () => {
     assert.match(commun, /addEventListener\('mouseleave'/);
     assert.match(commun, /DELAI_FERMETURE_SOUS_MENU_MS = \d+/);
     assert.match(commun, /\.expanded = true/);
+  });
+});
+
+describe('textes relus après le renommage du menu', () => {
+  const lire = (...chemin) => readFileSync(join(DOSSIER_PUBLIC, ...chemin), 'utf8');
+
+  it('aucune phrase « avant de Professeur - Saisir une dépense » : on écrit « avant de saisir une dépense »', () => {
+    for (const fichier of ['budget-a-part.js', 'saisie.js']) {
+      assert.doesNotMatch(lire('js', fichier), /avant de Professeur/, fichier);
+    }
+  });
+
+  it('le récapitulatif de l’administration accorde « professeurs »', () => {
+    assert.ok(lire('js', 'administration.js').includes("ajouter('À partager entre professeurs en 2 tranches'"));
+  });
+
+  it('la page Extra-scolaire donne un exemple de libellé extra-scolaire, pas celui de l’école', () => {
+    const page = lire('extra-scolaire.html');
+    assert.ok(page.includes('help-text="Par exemple : Île aux Pies : transport par car avec la compagnie …"'));
+    assert.doesNotMatch(page, /ramettes/);
+  });
+
+  it('la page de saisie s’appelle « Saisir une dépense » ; seule la carte de l’accueil dit « Professeur - Saisir une dépense »', () => {
+    const saisie = lire('saisie.html');
+    assert.match(saisie, /<h1>Saisir une dépense<\/h1>/);
+    assert.match(saisie, /<title>Saisir une dépense – /);
+    assert.doesNotMatch(saisie, /Professeur - Saisir/);
+    const accueil = lire('index.html');
+    assert.match(accueil, /<h2>Professeur - Saisir une dépense<\/h2>/);
+    assert.match(accueil, /href="saisie.html">Professeur - Saisir une dépense<\/a>/);
   });
 });

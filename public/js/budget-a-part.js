@@ -172,7 +172,7 @@ export async function demarrerBudgetAPart({ page, prefixe, budget: libelleBudget
 
   formulaireSaisie.addEventListener('form-submit', async () => {
     if (!selecteurAnnee) {
-      afficherErreur('La page n’a pas pu se charger : rechargez-la avant de Professeur - Saisir une dépense.');
+      afficherErreur('La page n’a pas pu se charger : rechargez-la avant de saisir une dépense.');
       return;
     }
     if (!formulaireSaisie.valid) return;
