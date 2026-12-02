@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import fastifyMultipart from '@fastify/multipart';
+import { tauxDe } from '../domaine/repartition.js';
 import { erreurIntrouvable } from '../erreurs.js';
 import {
   OPTIONS_MULTIPART, anneeRequise, centimesStrictementPositifs, dateIsoRequise, libelleRequis, lireCorps, rebutSansMasquer, vueDocument,
@@ -19,9 +20,9 @@ function vueDepense(depense) {
 /**
  * Routes d'un budget à part (voir `BUDGETS`) : ses dépenses, imputées sur son budget de l'année.
  * Gestionnaire seul (hook d'autorisation). Rien ici ne touche à l'argent des professeurs.
- * @param {{ prefixe: string, depot: string, budgetDe: (fiche: object | null) => number | null, introuvable: string }} budget
+ * @param {{ prefixe: string, depot: string, cleTaux: string, budgetDe: (fiche: object | null) => number | null, introuvable: string }} budget
  */
-export async function routesBudgetAPart(api, { obtenirDepots, stockage, budget: { prefixe, depot: nomDepot, budgetDe, introuvable } }) {
+export async function routesBudgetAPart(api, { obtenirDepots, stockage, budget: { prefixe, depot: nomDepot, cleTaux, budgetDe, introuvable } }) {
   await api.register(fastifyMultipart, OPTIONS_MULTIPART);
   const depot = () => obtenirDepots()[nomDepot];
   const rebut = (requete, cheminRelatif) => rebutSansMasquer(stockage, requete, cheminRelatif);
@@ -35,11 +36,12 @@ export async function routesBudgetAPart(api, { obtenirDepots, stockage, budget: 
   api.get(`/${prefixe}`, async (requete) => {
     const demandee = requete.query?.annee;
     const annee = demandee === undefined ? (await obtenirDepots().parametres.lire())?.anneeCourante ?? null : anneeRequise(demandee);
-    if (!annee) return { annee: null, budget: null, depense: 0, reste: null, depenses: [] };
+    if (!annee) return { annee: null, budget: null, taux: null, depense: 0, reste: null, depenses: [] };
     const [fiche, depenses] = await Promise.all([obtenirDepots().annees.lire(annee), depot().lister({ annee })]);
     const budget = budgetDe(fiche);
     const depense = depenses.reduce((somme, d) => somme + d.montant, 0);
-    return { annee, budget, depense, reste: budget === null ? null : budget - depense, depenses: depenses.map(vueDepense) };
+    const taux = fiche ? tauxDe(fiche)[cleTaux] : null;
+    return { annee, budget, taux, depense, reste: budget === null ? null : budget - depense, depenses: depenses.map(vueDepense) };
   });
 
   api.post(`/${prefixe}/depenses`, async (requete, reponse) => {

@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { construireChoix, ecartEffectifs, lireEffectif, nommerProfesseurs, versCentimes } from './calculs.js';
+import { CHAMPS_TAUX, construireChoix, ecartEffectifs, lireEffectif, lireTaux, montantForceSaisi, nommerProfesseurs, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('cloture', moi);
@@ -23,6 +23,10 @@ let controles = new Map();
 let apercus = new Map();
 let champEleves = null;
 let champMontant = null;
+/** Le montant calculé que le champ « Montant alloué » affiche (centimes) ; `null` avant le premier aperçu. */
+let montantCalculeAffiche = null;
+/** Les champs des trois taux par élève, par identifiant. */
+let champsTaux = new Map();
 /** Vrai de l'envoi jusqu'à sa réponse : un second clic sur « Créer » ne lance pas une seconde création. */
 let envoiEnCours = false;
 /** Numéro de la dernière demande d'aperçu : une réponse plus ancienne est ignorée. */
@@ -37,17 +41,18 @@ function lireSaisies() {
   return saisies;
 }
 
-/** Les chiffres de l'école : élèves (obligatoire) et montant alloué (vide = calculé). Lève une `Error` lisible. */
+/** Les chiffres de l'école : élèves (obligatoire), montant alloué (vide ou égal au calcul = calculé) et taux par élève. Lève une `Error` lisible. */
 function lireEcole() {
   const elevesEcole = lireEffectif(lireValeur(champEleves));
   if (elevesEcole === null) throw new Error('Saisissez le nombre d’élèves de l’école.');
   let montantAlloueForce;
   try {
-    montantAlloueForce = versCentimes(lireValeur(champMontant));
+    montantAlloueForce = montantForceSaisi(versCentimes(lireValeur(champMontant)), montantCalculeAffiche);
   } catch {
     throw new Error('Le montant alloué est illisible : saisissez un montant en euros, ou videz le champ pour le calcul.');
   }
-  return { elevesEcole, montantAlloueForce };
+  const taux = lireTaux((identifiant) => lireValeur(champsTaux.get(identifiant)));
+  return { elevesEcole, montantAlloueForce, ...taux };
 }
 
 // ---------------------------------------------------------------- Aperçu (calculé par le serveur, jamais ici)
@@ -62,15 +67,33 @@ function dessinerApercu(vue) {
   const ajouter = (terme, valeur) => liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
   ajouter('Montant alloué', vue.montantAlloueForce === null ? euros(vue.montantAlloue) : `${euros(vue.montantAlloue)} (forcé, calcul : ${euros(vue.montantCalcule)})`);
   ajouter('Budget École', euros(vue.administratif));
+  ajouter('Budget Professeurs (à partager en 2 tranches)', `${euros(vue.aPartager)} (Montant alloué - Budget École)`);
+  ajouter('Tranche 1 (janvier, 75 %)', euros(vue.enveloppe1));
+  ajouter('Tranche 2 (septembre, 25 %)', euros(vue.enveloppe2));
   ajouter('Budget Extra-scolaire', vue.extraScolaire === null ? '—' :`${euros(vue.extraScolaire)} (à part du montant alloué)`);
-  ajouter('À partager', euros(vue.aPartager));
-  ajouter('Tranche 1 (janvier)', euros(vue.enveloppe1));
-  ajouter('Tranche 2 (septembre, répartie plus tard)', euros(vue.enveloppe2));
   const contenu = [liste];
   const ecart = ecartEffectifs(vue.elevesTranche1Total, vue.elevesEcole);
   if (ecart) contenu.push(creer('mg-message', { variant: 'warning' }, `Tranche 1 : ${ecart}.`));
   par('apercu-annee').replaceChildren(...contenu);
   for (const { professeurId, part1 } of vue.lignes) apercus.get(professeurId).textContent = euros(part1);
+  afficherMontantCalcule(vue);
+}
+
+/**
+ * Tant que le montant alloué n'est pas forcé, son champ montre le calcul du serveur (élèves × montant
+ * par élève). Le champ n'est réécrit que si sa valeur change : le `value-change` qui en découle
+ * redemande un aperçu identique, qui ne réécrit plus rien.
+ */
+function afficherMontantCalcule(vue) {
+  if (vue.montantAlloueForce !== null) return;
+  montantCalculeAffiche = vue.montantCalcule;
+  let actuel;
+  try {
+    actuel = versCentimes(lireValeur(champMontant));
+  } catch {
+    actuel = undefined;
+  }
+  if (actuel !== vue.montantCalcule) champMontant.value = saisieEnEuros(vue.montantCalcule);
 }
 
 async function actualiserApercu() {
@@ -141,6 +164,7 @@ function ligneProfesseur(ligne) {
 }
 
 function dessiner() {
+  montantCalculeAffiche = null;
   controles = new Map();
   apercus = new Map();
   const { anneeSource, anneeCible, lignes, elevesEcolePropose } = preparation;
@@ -154,11 +178,20 @@ function dessiner() {
     type: 'decimal',
     'decimal-length': '2',
     min: '0',
-    'help-text': 'Laissez vide pour le calcul : élèves × 52,50 €.',
+    'help-text': 'Calculé dès la saisie des élèves : élèves × montant alloué par élève. Tapez un autre montant pour l’imposer ; videz le champ pour revenir au calcul.',
   });
   champEleves.addEventListener('value-change', programmerApercu);
   champMontant.addEventListener('value-change', programmerApercu);
   ecole.append(champEleves, champMontant);
+  // Les taux de la nouvelle année : ceux de l'année en cours, modifiables.
+  champsTaux = new Map();
+  for (const { cle, identifiant, label } of CHAMPS_TAUX) {
+    const champ = creer('mg-input-numeric', { identifier: identifiant, label, type: 'decimal', 'decimal-length': '2', min: '0', required: '' });
+    champ.value = saisieEnEuros(preparation.tauxProposes[cle]);
+    champ.addEventListener('value-change', programmerApercu);
+    champsTaux.set(identifiant, champ);
+    ecole.append(champ);
+  }
 
   const lignesTable = lignes.map(ligneProfesseur);
   const explication = creer(

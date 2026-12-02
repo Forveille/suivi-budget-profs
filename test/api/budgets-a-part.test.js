@@ -76,7 +76,7 @@ for (const cas of BUDGETS) describe(`routes du budget à part : ${cas.nom}`, () 
 
     it('should rendre budget et reste null pour une année sans fiche', async () => {
       const vue = await lire(`/api/${cas.prefixe}?annee=2031`);
-      assert.deepEqual(vue, { annee: '2031', budget: null, depense: 0, reste: null, depenses: [] });
+      assert.deepEqual(vue, { annee: '2031', budget: null, taux: null, depense: 0, reste: null, depenses: [] });
     });
 
     it('should rendre un reste négatif en cas de dépassement', async () => {

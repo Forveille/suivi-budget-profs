@@ -66,7 +66,7 @@ Si le mot de passe est perdu : bouton **Réinitialiser le mot de passe** sur la 
 
 ## Comment la dotation est calculée
 
-Un exemple, pour une école de 140 élèves :
+Un exemple, pour une école de 140 élèves, avec les taux par défaut (52,50 €, 12,50 € et 42,50 € par élève) :
 
 | Étape | Calcul | Montant |
 |---|---|---|
@@ -78,22 +78,25 @@ Un exemple, pour une école de 140 élèves :
 
 - Chaque tranche est partagée entre les professeurs **au prorata de leurs élèves** : effectifs de janvier pour la tranche 1, effectifs de septembre pour la tranche 2.
   Le partage est exact au centime : la somme des parts est toujours égale à l'enveloppe (les centimes restants vont aux plus forts restes).
-- Le **montant alloué** est calculé, mais modifiable : la part de l'école reste élèves × 12,50 €, c'est la somme à partager qui change. Videz le champ pour revenir au calcul.
+- Les **taux par élève** (montant alloué, part de l'école, extra-scolaire) appartiennent à chaque année. Ils se saisissent en créant l'année suivante
+  (pré-remplis avec ceux de l'année en cours) et se corrigent dans l'administration ; l'écran affiche toujours les taux de l'année consultée.
+  La somme à partager est toujours montant alloué − budget de l'école ; l'extra-scolaire reste à part.
+- Le **montant alloué** est calculé, mais modifiable : la part de l'école reste élèves × part de l'école par élève, c'est la somme à partager qui change. Videz le champ pour revenir au calcul.
 - **Aucun montant de professeur ne se saisit** : tout découle des effectifs. Les deux tranches forment une seule enveloppe annuelle, dont on retire les factures de l'année.
-- Toute modification d'une valeur déjà saisie (élèves, montant alloué, effectifs) demande un motif, conservé dans l'historique.
+- Toute modification d'une valeur déjà saisie (élèves, montant alloué, taux par élève, effectifs) demande un motif, conservé dans l'historique.
 
 ## Le déroulé d'une année
 
-1. **Décembre — créer l'année suivante** : menu **Nouvelle année**. Saisissez le nombre d'élèves de l'école, éventuellement le montant alloué,
+1. **Décembre — créer l'année suivante** : menu **Nouvelle année**. Saisissez le nombre d'élèves de l'école, éventuellement le montant alloué et les taux par élève,
    puis, pour chaque professeur actif, ses élèves de janvier. L'aperçu du partage s'affiche en direct.
    La validation crée l'année et en fait l'année courante.
 2. **Toute l'année** : saisissez les factures (**Professeur - Saisir une dépense**).
    Les fournitures de l'école (papier de photocopieuse, crayons, livrets…) se saisissent à part, dans le menu **École** :
-   elles s'imputent sur le budget de l'école de l'année (élèves de l'école en janvier × 12,50 €, soit 1 750,00 € pour 140 élèves).
+   elles s'imputent sur le budget de l'école de l'année (élèves de l'école en janvier × part de l'école par élève, soit 1 750,00 € pour 140 élèves au taux par défaut).
    La page montre le budget, le dépensé et le reste, et la liste des dépenses à corriger ou supprimer. Ce budget ne touche jamais
    à l'argent des professeurs : leurs soldes, la vue d'ensemble et la tranche 2 l'ignorent.
    Les dépenses extra-scolaires se saisissent de la même façon dans le menu **Extra-scolaire**, sur un budget à part,
-   hors du montant alloué : élèves de l'école en janvier × 42,50 €, soit 5 950,00 € pour 140 élèves.
+   hors du montant alloué : élèves de l'école en janvier × extra-scolaire par élève, soit 5 950,00 € pour 140 élèves au taux par défaut.
    Ni les professeurs ni l'école n'y touchent.
 3. **Septembre — la tranche 2** : ajoutez ou désactivez d'abord les professeurs qui arrivent ou partent, puis ouvrez le menu **Tranche 2**.
    Les effectifs y sont préremplis avec ceux de janvier ; corrigez-les si besoin, vérifiez l'aperçu, puis **Valider la tranche 2**.

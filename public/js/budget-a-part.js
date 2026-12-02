@@ -59,7 +59,7 @@ export async function demarrerBudgetAPart({ page, prefixe, budget: libelleBudget
       );
     } else {
       carte.append(
-        creer('p', {}, `${majuscule(libelleBudget)} ${vue.annee} : ${euros(vue.budget)}`),
+        creer('p', {}, `${majuscule(libelleBudget)} ${vue.annee} : ${euros(vue.budget)}${vue.taux === null ? '' : ` (${euros(vue.taux)} par élève)`}`),
         creer('p', {}, `Déjà dépensé : ${euros(vue.depense)}`),
         creer('p', { class: 'solde__restant' }, `Reste : ${euros(vue.reste)}`),
       );

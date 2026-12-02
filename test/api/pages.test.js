@@ -796,11 +796,11 @@ describe('écran « Mon espace » du professeur (public/mon-espace.html)', () =>
     assert.ok(script.includes('if (rang !== numeroChargement) return;'));
   });
 
-  it('le menu d’un professeur ne propose que son espace et le mot de passe', async () => {
+  it('le menu d’un professeur ne propose que son espace (le mot de passe est sous son nom)', async () => {
     // afficherNavigation écrit dans le DOM : on lit la table des entrées dans le source.
     const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
     const bloc = commun.slice(commun.indexOf('const ENTREES_PROFESSEUR'), commun.indexOf('];', commun.indexOf('const ENTREES_PROFESSEUR')));
-    assert.deepEqual([...bloc.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), ['mon-espace.html', 'mot-de-passe.html']);
+    assert.deepEqual([...bloc.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), ['mon-espace.html']);
   });
 });
 
@@ -883,8 +883,8 @@ describe('écran « École » (dépenses de fonctionnement de l’école)', () =
     assert.match(page, /<title>École – /);
     assert.match(page, /<h1>École<\/h1>/);
     assert.match(readFileSync(join(DOSSIER_PUBLIC, 'index.html'), 'utf8'), /<h2>École<\/h2>[\s\S]*?href="administratif\.html">École<\/a>/);
-    // Restent les noms techniques : fichiers, routes, clés de page et champs (administratif.html, /api/administratif, repartition.administratif).
-    const visible = (texte) => texte.replace(/administratif\.(html|js)|\/api\/administratif|\.administratif\b|'administratif'/g, '');
+    // Restent les noms techniques : fichiers, routes, clés de page et champs (administratif.html, /api/administratif, repartition.administratif, taux.tauxAdministratif).
+    const visible = (texte) => texte.replace(/administratif\.(html|js)|\/api\/administratif|\.administratif\b|'administratif'|\btauxAdministratif\b/g, '');
     for (const fichier of ['administratif.html', 'index.html', 'administration.html', 'js/administratif.js', 'js/budget-a-part.js', 'js/extra-scolaire.js', 'extra-scolaire.html', 'js/administration.js', 'js/cloture.js', 'js/vue-ensemble.js', 'js/commun.js']) {
       assert.doesNotMatch(visible(readFileSync(join(DOSSIER_PUBLIC, fichier), 'utf8')), /administrati(f|ve)/i, fichier);
     }
@@ -906,7 +906,7 @@ describe('écran « École » (dépenses de fonctionnement de l’école)', () =
   });
 });
 
-describe('écran « Extra-scolaire » (budget à part : élèves × 42,50 €)', () => {
+describe('écran « Extra-scolaire » (budget à part : élèves × extra-scolaire par élève)', () => {
   let app;
   afterEach(async () => {
     if (app) await app.close();
@@ -925,7 +925,7 @@ describe('écran « Extra-scolaire » (budget à part : élèves × 42,50 €)',
   it('should s’intituler « Extra-scolaire » et annoncer son calcul, à part des professeurs et de l’école', () => {
     assert.match(page, /<title>Extra-scolaire – /);
     assert.match(page, /<h1>Extra-scolaire<\/h1>/);
-    assert.match(page, /× 42,50 €/);
+    assert.match(page, /× extra-scolaire par élève/);
     assert.match(page, /budget à part/);
   });
 
@@ -973,9 +973,17 @@ describe('menu du gestionnaire : liens parents et enfants', () => {
         ['Tranche 2 de l’année en cours', 'tranche2.html'],
         ['Création de la nouvelle année', 'cloture.html'],
       ]],
-      ['Mot de passe', 'mot-de-passe.html'],
     ]);
     for (const parent of ENTREES_ADMINISTRATEUR.filter((e) => e.enfants)) assert.equal(parent.href, undefined, `${parent.libelle} n’est pas un lien`);
+  });
+
+  it('should mettre « Mot de passe » en enfant du nom de l’usager connecté, dans l’en-tête, pour tous les rôles', async () => {
+    const { ENTREES_USAGER } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'commun.js')).href);
+    assert.deepEqual(ENTREES_USAGER.map((e) => [e.libelle, e.href]), [['Mot de passe', 'mot-de-passe.html']]);
+    const commun = readFileSync(join(DOSSIER_PUBLIC, 'js', 'commun.js'), 'utf8');
+    const navigation = commun.slice(commun.indexOf('export function afficherNavigation'));
+    assert.match(navigation, /libelle: moi\.nomAffiche, enfants: ENTREES_USAGER/, 'le nom de l’usager est le parent');
+    assert.match(navigation, /identite\.replaceChildren\(menuUsager, deconnexion\)/,'le menu de l’usager remplace le simple nom, à côté de la déconnexion');
   });
 
   it('should marquer actif le parent de la page ouverte et construire un sous-menu vertical', () => {
@@ -1020,5 +1028,61 @@ describe('textes relus après le renommage du menu', () => {
     const accueil = lire('index.html');
     assert.match(accueil, /<h2>Professeur - Saisir une dépense<\/h2>/);
     assert.match(accueil, /href="saisie.html">Professeur - Saisir une dépense<\/a>/);
+  });
+});
+
+describe('taux par élève : saisis et affichés, jamais écrits en dur', async () => {
+  const { CHAMPS_TAUX, lireTaux } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+  const lire = (...chemin) => readFileSync(join(DOSSIER_PUBLIC, ...chemin), 'utf8');
+
+  it('lireTaux lit les trois taux en centimes, et refuse un champ vide ou illisible', () => {
+    const saisies = { 'taux-par-eleve': '60', 'taux-ecole': '15.5', 'taux-extra-scolaire': '0' };
+    assert.deepEqual(lireTaux((identifiant) => saisies[identifiant]), { tauxParEleve: 6000, tauxAdministratif: 1550, tauxExtraScolaire: 0 });
+    assert.throws(() => lireTaux((identifiant) => ({ ...saisies, 'taux-ecole': '' })[identifiant]), /Saisissez la part de l’école par élève/);
+    assert.throws(() => lireTaux((identifiant) => ({ ...saisies, 'taux-par-eleve': 'abc' })[identifiant]), /montant alloué par élève est illisible/);
+    assert.deepEqual(CHAMPS_TAUX.map((c) => c.cle), ['tauxParEleve', 'tauxAdministratif', 'tauxExtraScolaire']);
+  });
+
+  it('aucun taux écrit en dur dans les pages et les scripts', () => {
+    for (const fichier of fichiers.filter((f) => ['.html', '.js'].includes(extname(f)))) {
+      assert.doesNotMatch(readFileSync(fichier, 'utf8'), /\b(52|12|42)[,.]50\b/, nomRelatif(fichier));
+    }
+  });
+
+  it('l’administration a les trois champs de taux, et son récapitulatif lit les taux de l’année', () => {
+    const page = lire('administration.html');
+    for (const { identifiant } of CHAMPS_TAUX) assert.match(page, new RegExp(`<mg-input-numeric identifier="${identifiant}"[^>]*type="decimal"`), identifiant);
+    const script = lire('js', 'administration.js');
+    assert.match(script, /lireTaux\(/);
+    for (const cle of ['tauxParEleve', 'tauxAdministratif', 'tauxExtraScolaire']) assert.ok(script.includes(`v.taux.${cle}`), cle);
+  });
+
+  it('« Créer l’année suivante » propose les taux de l’année en cours et les envoie', () => {
+    const script = lire('js', 'cloture.js');
+    assert.match(script, /CHAMPS_TAUX/);
+    assert.match(script, /tauxProposes\[/);
+    assert.match(script, /lireTaux\(/);
+  });
+
+  it('les pages École et Extra-scolaire affichent le taux par élève reçu de l’API', () => {
+    assert.match(lire('js', 'budget-a-part.js'), /vue\.taux/);
+  });
+});
+
+describe('« Créer l’année suivante » : montant alloué affiché dès la saisie des élèves, et surchargeable', async () => {
+  const { montantForceSaisi } = await import(pathToFileURL(join(DOSSIER_PUBLIC, 'js', 'calculs.js')).href);
+
+  it('montantForceSaisi : vide ou égal au calcul affiché = pas de forçage ; un autre montant = forcé', () => {
+    assert.equal(montantForceSaisi(null, 735000), null, 'champ vidé : retour au calcul');
+    assert.equal(montantForceSaisi(735000, 735000), null, 'le calcul affiché n’est pas un forçage');
+    assert.equal(montantForceSaisi(750000, 735000), 750000, 'un montant tapé à la main est forcé');
+    assert.equal(montantForceSaisi(750000, null), 750000, 'avant tout calcul, un montant tapé est forcé');
+  });
+
+  it('l’aperçu remplit le champ avec le calcul du serveur tant qu’il n’est pas forcé', () => {
+    const script = readFileSync(join(DOSSIER_PUBLIC, 'js', 'cloture.js'), 'utf8');
+    assert.match(script, /montantForceSaisi\(/);
+    assert.match(script, /champMontant\.value = saisieEnEuros\(vue\.montantCalcule\)/);
+    assert.doesNotMatch(script, /Laissez vide pour le calcul/);
   });
 });

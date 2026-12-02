@@ -1,4 +1,5 @@
 import { estEffectif } from '../domaine/cloture.js';
+import { TAUX_SAISISSABLES } from '../domaine/repartition.js';
 import { erreurValidation } from '../erreurs.js';
 
 /** Corps de requête en objet, jamais `null` ni tableau. */
@@ -18,6 +19,13 @@ export function centimesRequis(valeur, champ) {
     throw erreurValidation(`Le champ « ${champ} » doit être un nombre entier de centimes, positif ou nul.`, { champ });
   }
   return valeur;
+}
+
+/** Les taux par élève présents dans le corps, validés (centimes) ; les absents ne sont pas rendus. */
+export function tauxSaisis(corps) {
+  const taux = {};
+  for (const cle of TAUX_SAISISSABLES) if (corps[cle] !== undefined) taux[cle] = centimesRequis(corps[cle], cle);
+  return taux;
 }
 
 export function motifRequis(valeur) {

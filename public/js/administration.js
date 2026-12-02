@@ -1,6 +1,6 @@
 import { appel } from './api.js';
 import { afficherErreur, afficherMessage, afficherNavigation, creer, effacerMessages, enEuros, exigerRole } from './commun.js';
-import { decrireDotation, ecartEffectifs, libelleEnveloppe2, libellesMotif, lireEffectif, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
+import { CHAMPS_TAUX, decrireDotation, ecartEffectifs, libelleEnveloppe2, libellesMotif, lireEffectif, lireTaux, motifExige, phraseDesactivation, saisieEnEuros, versCentimes } from './calculs.js';
 
 const moi = await exigerRole('administrateur');
 afficherNavigation('administration', moi);
@@ -218,6 +218,8 @@ const champMotifDotations = formulaireDotations.querySelector('[identifier="moti
 const tableDotations = par('table-dotations');
 const euros = (centimes) => (centimes === null ? 'À saisir' : `${enEuros(centimes)} €`);
 const lireValeur = (champ) => (champ.value === null || champ.value === undefined ? '' : String(champ.value));
+/** Les trois taux saisis dans le formulaire de l'année, en centimes (lève une `Error` lisible). */
+const lireTauxAnnee = () => lireTaux((identifiant) => lireValeur(champAnnee(identifiant)));
 
 /** Le motif s'affiche obligatoire (astérisque) dès qu'une modification l'exige, et cesse de l'être sinon. */
 function marquerMotif(champ, exige) {
@@ -234,9 +236,9 @@ function actualiserMotifAnnee() {
   let exige;
   try {
     const eleves = lireEffectif(lireValeur(champAnnee('eleves-ecole')));
-    const saisie = { montantAlloueForce: versCentimes(lireValeur(champAnnee('montant-alloue'))) };
+    const saisie = { montantAlloueForce: versCentimes(lireValeur(champAnnee('montant-alloue'))), ...lireTauxAnnee() };
     if (eleves !== null) saisie.elevesEcole = eleves;
-    exige = motifExige({ elevesEcole: vueAnnee.elevesEcole, montantAlloueForce: vueAnnee.montantAlloueForce }, saisie);
+    exige = motifExige({ elevesEcole: vueAnnee.elevesEcole, montantAlloueForce: vueAnnee.montantAlloueForce, ...vueAnnee.taux }, saisie);
   } catch {
     exige = true;
   }
@@ -256,19 +258,23 @@ function actualiserMotifDotations() {
   marquerMotif(champMotifDotations, exige);
 }
 
-for (const identifiant of ['eleves-ecole', 'montant-alloue']) champAnnee(identifiant).addEventListener('value-change', actualiserMotifAnnee);
+for (const identifiant of ['eleves-ecole', 'montant-alloue', ...CHAMPS_TAUX.map((c) => c.identifiant)]) {
+  champAnnee(identifiant).addEventListener('value-change', actualiserMotifAnnee);
+}
 
 function dessinerDetail() {
   const detail = par('detail-annee');
   const v = vueAnnee;
   const liste = creer('dl', { class: 'detail-annee' });
   const ajouter = (terme, valeur) => liste.append(creer('dt', {}, terme), creer('dd', {}, valeur));
+  // Les taux affichés sont ceux de l'année, reçus du serveur : jamais de chiffre en dur.
+  const parEleve = (taux) => `nombre d'élèves dans l'école * ${saisieEnEuros(taux)}`;
   const alloue = v.montantAlloueForce === null || v.montantAlloue === null
-    ? `${euros(v.montantAlloue)} (nombre d'élèves dans l'école * 52.50)`
-    : `${euros(v.montantAlloue)} (forcé, calcul (nombre d'élèves dans l'école * 52.50): ${euros(v.montantCalcule)})`;
+    ? `${euros(v.montantAlloue)} (${parEleve(v.taux.tauxParEleve)})`
+    : `${euros(v.montantAlloue)} (forcé, calcul (${parEleve(v.taux.tauxParEleve)}): ${euros(v.montantCalcule)})`;
   ajouter('Montant alloué', alloue);
-  ajouter('Budget École', `${euros(v.administratif)} (nombre d'élèves dans l'école * 12.50)`);
-  ajouter('Budget Extra-scolaire', v.extraScolaire === null ? euros(null) : `${euros(v.extraScolaire)} (nombre d'élèves dans l'école * 42.50)`);
+  ajouter('Budget École', `${euros(v.administratif)} (${parEleve(v.taux.tauxAdministratif)})`);
+  ajouter('Budget Extra-scolaire', v.extraScolaire === null ? euros(null) : `${euros(v.extraScolaire)} (${parEleve(v.taux.tauxExtraScolaire)})`);
   ajouter('À partager entre professeurs en 2 tranches', euros(v.aPartager));
   ajouter('Tranche 1 (janvier, 75 %)', v.elevesTranche1Total > 0 || v.enveloppe1 === null ? euros(v.enveloppe1) : `${euros(v.enveloppe1)}, non répartie`);
   const enveloppe2 = v.enveloppe2 === null ? euros(null) : libelleEnveloppe2(v.enveloppe2, v.reversements);
@@ -281,6 +287,7 @@ function dessinerDetail() {
 
   champAnnee('eleves-ecole').value = v.elevesEcole;
   champAnnee('montant-alloue').value = v.montantAlloueForce === null ? null : saisieEnEuros(v.montantAlloueForce);
+  for (const { cle, identifiant } of CHAMPS_TAUX) champAnnee(identifiant).value = saisieEnEuros(v.taux[cle]);
   champAnnee('motif-annee').value = '';
   marquerMotif(champAnnee('motif-annee'), false);
 }
@@ -362,7 +369,7 @@ formulaireAnnee.addEventListener('form-submit', async () => {
   let corps;
   try {
     const eleves = lireEffectif(lireValeur(champAnnee('eleves-ecole')));
-    corps = { montantAlloueForce: versCentimes(lireValeur(champAnnee('montant-alloue'))) };
+    corps = { montantAlloueForce: versCentimes(lireValeur(champAnnee('montant-alloue'))), ...lireTauxAnnee() };
     if (eleves !== null) corps.elevesEcole = eleves;
   } catch (erreur) {
     afficherErreur(erreur.message);

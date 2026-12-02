@@ -1,5 +1,5 @@
 import { anneeSuivante } from './annees.js';
-import { calculerRepartition, tauxDe } from './repartition.js';
+import { calculerRepartition, tauxDe, vueTaux } from './repartition.js';
 import { erreurConflit, erreurValidation } from '../erreurs.js';
 
 /** Un effectif d'élèves : entier positif ou nul, ou `null` (non saisi). */
@@ -29,16 +29,17 @@ export function preparerCloture({ anneeSource, professeurs, dotationsParProfesse
     anneeSource,
     anneeCible: anneeSuivante(anneeSource),
     elevesEcolePropose: ficheSource?.elevesEcole ?? null,
+    tauxProposes: vueTaux(ficheSource),
     lignes,
   };
 }
 
 /**
  * Construit la fiche et les dotations de l'année cible. On enregistre les effectifs, jamais
- * un montant : tout est dérivé à la lecture. Les taux sont recopiés
- * de l'année source, ou pris par défaut.
+ * un montant : tout est dérivé à la lecture. Les taux sont ceux saisis (`taux`, déjà validés),
+ * à défaut ceux de l'année source, ou ceux par défaut.
  */
-export function construireAnnee({ anneeCible, elevesEcole, montantAlloueForce, choix, ficheExistante, dotationsExistantes, ficheSource, maintenant = new Date() }) {
+export function construireAnnee({ anneeCible, elevesEcole, montantAlloueForce, taux: saisis = {}, choix, ficheExistante, dotationsExistantes, ficheSource, maintenant = new Date() }) {
   if (ficheExistante || dotationsExistantes.length > 0) {
     throw erreurConflit(`L'année ${anneeCible} existe déjà.`, { anneeCible });
   }
@@ -60,9 +61,9 @@ export function construireAnnee({ anneeCible, elevesEcole, montantAlloueForce, c
     }
   }
 
-  const taux = tauxDe(ficheSource);
+  const taux = { ...tauxDe(ficheSource), ...saisis };
   const fiche = { _id: anneeCible, elevesEcole, montantAlloueForce, ...taux, modifications: [], creeLe: maintenant };
-  // Lève si le montant forcé ne couvre pas l'administratif : rien n'est construit.
+  // Lève si le montant alloué ne couvre pas la part de l'école : rien n'est construit.
   calculerRepartition(fiche, [], []);
 
   const dotations = choix.map(({ professeurId, elevesTranche1 }) => ({

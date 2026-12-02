@@ -17,6 +17,7 @@ body {
   display: flex;
   align-items: center;
   gap: var(--mg-b-size-16);
+  white-space: nowrap;
 }
 
 .navigation {

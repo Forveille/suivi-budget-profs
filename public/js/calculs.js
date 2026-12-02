@@ -18,6 +18,40 @@ export function versCentimes(saisie) {
   return ZERO_EN_EUROS.test(texte) ? 0 : enCentimes(texte);
 }
 
+/** Les trois taux par élève saisissables : clé de l'API, identifiant du champ, libellé, nom dans une phrase. */
+export const CHAMPS_TAUX = Object.freeze([
+  { cle: 'tauxParEleve', identifiant: 'taux-par-eleve', label: 'Montant alloué par élève (en euros)', nom: 'le montant alloué par élève' },
+  { cle: 'tauxAdministratif', identifiant: 'taux-ecole', label: 'Part de l’école par élève (en euros)', nom: 'la part de l’école par élève' },
+  { cle: 'tauxExtraScolaire', identifiant: 'taux-extra-scolaire', label: 'Extra-scolaire par élève (en euros)', nom: 'l’extra-scolaire par élève' },
+]);
+
+/**
+ * Lit les trois taux saisis, en centimes. `lire(identifiant)` rend le texte d'un champ.
+ * Lève une `Error` lisible si un taux est vide ou illisible : un taux est toujours obligatoire.
+ */
+export function lireTaux(lire) {
+  const taux = {};
+  for (const { cle, identifiant, nom } of CHAMPS_TAUX) {
+    let valeur;
+    try {
+      valeur = versCentimes(lire(identifiant));
+    } catch {
+      throw new Error(`${nom[0].toUpperCase()}${nom.slice(1)} est illisible : saisissez un montant en euros.`);
+    }
+    if (valeur === null) throw new Error(`Saisissez ${nom}.`);
+    taux[cle] = valeur;
+  }
+  return taux;
+}
+
+/**
+ * Montant alloué forcé, d'après le champ : le champ affiche le calcul du serveur (`calculAffiche`) ;
+ * vide ou égal à ce calcul, il n'impose rien (`null`) ; tout autre montant est un forçage.
+ */
+export function montantForceSaisi(saisie, calculAffiche) {
+  return saisie === null || saisie === calculAffiche ? null : saisie;
+}
+
 /** Centimes → valeur d'un champ de saisie en euros (« 1250.5 » → jamais de flottant : calcul sur les entiers). */
 export function saisieEnEuros(centimes) {
   return enEuros(centimes).replace(/\s/g, '').replace(',', '.');

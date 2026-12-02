@@ -41,10 +41,13 @@
       <mg-details expanded toggle-opened="Masquer l’année et les dotations" toggle-closed="Afficher l’année et les dotations">
         <h2 slot="summary" id="titre-dotations">Année et dotations</h2>
         <div slot="details">
-          <p class="aide">Le montant alloué vaut le nombre d’élèves de l’école × 52,50 €. Saisissez-le seulement s’il diffère du calcul ; videz le champ pour revenir au calcul. La part de l’école (12,50 € par élève) est retirée, puis le reste est versé en deux tranches : 75 % en janvier, 25 % en septembre.</p>
+          <p class="aide">Le montant alloué vaut le nombre d’élèves de l’école × le montant alloué par élève. Saisissez-le seulement s’il diffère du calcul ; videz le champ pour revenir au calcul. La part de l’école (élèves × part de l’école par élève) est retirée, puis le reste est partagé entre les professeurs en deux tranches : 75 % en janvier, 25 % en septembre. L’extra-scolaire (élèves × extra-scolaire par élève) est un budget à part.</p>
           <mg-form label-on-top id="formulaire-annee" identifier="formulaire-annee">
             <mg-input-numeric identifier="eleves-ecole" label="Élèves de l’école" type="integer" min="0"></mg-input-numeric>
             <mg-input-numeric identifier="montant-alloue" label="Montant alloué (en euros)" type="decimal" decimal-length="2" min="0"></mg-input-numeric>
+            <mg-input-numeric identifier="taux-par-eleve" label="Montant alloué par élève (en euros)" type="decimal" decimal-length="2" min="0" required></mg-input-numeric>
+            <mg-input-numeric identifier="taux-ecole" label="Part de l’école par élève (en euros)" type="decimal" decimal-length="2" min="0" required></mg-input-numeric>
+            <mg-input-numeric identifier="taux-extra-scolaire" label="Extra-scolaire par élève (en euros)" type="decimal" decimal-length="2" min="0" required></mg-input-numeric>
             <mg-input-text identifier="motif-annee" label="Motif" help-text="Demandé seulement si une valeur déjà saisie change."></mg-input-text>
             <mg-button slot="actions" type="submit">Enregistrer le calcul de l’année</mg-button>
           </mg-form>

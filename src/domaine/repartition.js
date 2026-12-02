@@ -18,6 +18,15 @@ export function tauxDe(fiche) {
   };
 }
 
+/** Les taux par élève que la gestionnaire saisit ; la part des tranches ne se saisit pas. */
+export const TAUX_SAISISSABLES = Object.freeze(['tauxParEleve', 'tauxAdministratif', 'tauxExtraScolaire']);
+
+/** Les taux saisissables d'une fiche (ceux par défaut sans fiche), pour l'affichage. */
+export function vueTaux(fiche) {
+  const taux = tauxDe(fiche);
+  return Object.fromEntries(TAUX_SAISISSABLES.map((cle) => [cle, taux[cle]]));
+}
+
 /** Budget extra-scolaire de l'année : élèves de l'école × taux extra-scolaire ; `null` sans fiche ni élèves. */
 export function budgetExtraScolaire(fiche) {
   if (!fiche || fiche.elevesEcole === null || fiche.elevesEcole === undefined) return null;
