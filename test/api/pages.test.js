@@ -1315,3 +1315,11 @@ describe('encarts de solde et de budget : une liste alignée, partout', () => {
     assert.match(css, /\.solde__ligne--final \{[^}]*font-size: var\(--mg-b-font-size-h3\)/);
   });
 });
+
+describe('accueil : les cartes des pages professeurs commencent par « Professeur - »', () => {
+  it('la carte de la vue d’ensemble s’intitule « Professeur - Vue d’ensemble » (titre et lien)', () => {
+    const accueil = readFileSync(join(DOSSIER_PUBLIC, 'index.html'), 'utf8');
+    assert.match(accueil, /<h2>Professeur - Vue d’ensemble<\/h2>/);
+    assert.match(accueil, /href="vue-ensemble.html">Professeur - Vue d’ensemble<\/a>/);
+  });
+});
